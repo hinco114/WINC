@@ -18,3 +18,8 @@ variable "argocd-config-path" {
   description = "Path to the argocd configuration file"
   default     = "./configs/argocd-values.yaml"
 }
+
+variable "argocd_version" {
+  description = "Argo CD version"
+  default     = "9.4.1"
+}

@@ -49,28 +49,31 @@ resource "aws_security_group_rule" "bastion_sg_rule" {
 module "eks-cluster" {
   source = "../terraform-modules/eks"
 
-  eks_config_path = "./configs/eks-values.yaml"
+  tag_prefix = var.tag_prefix
+  vpc_id = module.vpc.vpc_id
+  subnet_ids = module.vpc.private_subnets
+  kubernetes_version = "1.33"
 }
 
-module "argocd" {
-  source = "../terraform-modules/eks-plugins/argocd"
-  depends_on = [ module.eks-cluster ]
+# module "argocd" {
+#   source = "../terraform-modules/eks-plugins/argocd"
+#   depends_on = [ module.eks-cluster ]
 
-  argocd-config-path = "./configs/argocd-values.yaml"
+#   argocd-config-path = "./configs/argocd-values.yaml"
+#   argocd_version = "9.4.1"
 
-  privateGithubClientId = var.privateGithubClientId
-  privateGithubClientSecret = var.privateGithubClientSecret
-  orgGithubClientId = var.orgGithubClientId
-  orgGithubClientSecret = var.orgGithubClientSecret
-}
+#   privateGithubClientId = var.privateGithubClientId
+#   privateGithubClientSecret = var.privateGithubClientSecret
+#   orgGithubClientId = var.orgGithubClientId
+#   orgGithubClientSecret = var.orgGithubClientSecret
+# }
 
-module "secrets-store" {
-  source = "../terraform-modules/eks-plugins/secretstore"
-  depends_on = [ module.eks-cluster ]
+# module "secrets-store" {
+#   source = "../terraform-modules/eks-plugins/secretstore"
+#   depends_on = [ module.eks-cluster ]
 
-  secrets_store_config_path = "./configs/secretstore-values.yaml"
-}
-
+#   secrets_store_config_path = "./configs/secretstore-values.yaml"
+# }
 
 module "acm" {
   source = "../terraform-modules/acm"
