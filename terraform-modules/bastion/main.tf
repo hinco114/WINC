@@ -48,6 +48,11 @@ resource "aws_security_group_rule" "bastion_egress" {
 }
 
 resource "aws_instance" "bastion" {
+  lifecycle {
+    ignore_changes = [
+      ami,
+    ]
+  }
   ami                         = var.bastion_ami
   instance_type               = var.bastion_instance_type
   subnet_id                   = var.public_subnet_id
