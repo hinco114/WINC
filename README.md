@@ -11,7 +11,7 @@ WINC는 개인 테스트와 학습을 위한 DevOps 환경을 구성하기 위�
 
 - Terraform 코드 (AWS)
 - GitOps 매니페스트 (Kubernetes)
-  - EKS, NAS 지원
+  - EKS 지원
 - DevOps 도구
   - Argo CD
   - External Secrets Operator
