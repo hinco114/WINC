@@ -15,28 +15,6 @@ resource "kubernetes_namespace_v1" "argocd" {
   }
 }
 
-resource "kubernetes_secret_v1" "github" {
-  count = var.github_sso_enabled ? 1 : 0
-
-  metadata {
-    name      = "github-secret"
-    namespace = kubernetes_namespace_v1.argocd.metadata[0].name
-    labels = {
-      "app.kubernetes.io/part-of" = "argocd"
-    }
-  }
-
-  type = "Opaque"
-  data_wo = merge({
-    privateGithubClientId     = var.github_oauth.private_client_id
-    privateGithubClientSecret = var.github_oauth.private_client_secret
-    }, local.github_org_enabled ? {
-    orgGithubClientId     = var.github_oauth.org_client_id
-    orgGithubClientSecret = var.github_oauth.org_client_secret
-  } : {})
-  data_wo_revision = var.github_oauth_revision
-}
-
 resource "kubernetes_secret_v1" "oidc" {
   count = local.oidc_enabled ? 1 : 0
 
@@ -68,7 +46,7 @@ resource "helm_release" "argocd" {
     yamlencode(local.chart_values),
   ]
 
-  depends_on = [kubernetes_secret_v1.github, kubernetes_secret_v1.oidc]
+  depends_on = [kubernetes_secret_v1.oidc]
 
   lifecycle {
     precondition {

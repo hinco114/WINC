@@ -2,35 +2,35 @@
 
 Whitenose Integrates Nomadic Circuit
 
-## What is WINC?
+## WINC란?
 
-The first purpose of WINC is to provide my personal devops environment for my test and study.
-But If you want to use this WINC, you can use it.
-I'll do my best to make it easy to use using Terraform, GitOps, Environment Variables, and so on.
+WINC는 개인 테스트와 학습을 위한 DevOps 환경을 구성하기 위해 만든 프로젝트입니다.
+필요하다면 누구나 가져다 사용할 수 있으며, Terraform, GitOps, 환경 변수 등을 활용해 쉽게 구축할 수 있도록 구성했습니다.
 
-## What is included?
+## 구성 요소
 
--   Terraform codes (for AWS)
--   GitOps codes (for Kubernetes)
-    -   Support EKS, NAS.
--   DevOps tools
-    -   ArgoCD
-    -   Rancher
-    -   Telepresence
+- Terraform 코드 (AWS)
+- GitOps 매니페스트 (Kubernetes)
+  - EKS, NAS 지원
+- DevOps 도구
+  - Argo CD
+  - External Secrets Operator
+  - Authentik OIDC 연동
 
-## Requirements
+## 요구 사항
 
-1. terraform - 1.11 or later
-2. eksctl - 0.194.0
+1. Terraform 1.11 이상
+2. eksctl 0.194.0
 3. kubectl 1.30.2
 
-## How to use?
+## 사용 방법
 
-1. Set `.env` file using `.env.example` file. Recommanded to use `direnv`.
+1. `.env.example` 파일을 참고해 로컬 환경 변수 파일(`.envrc` 등)을 설정합니다. `direnv` 사용을 권장합니다.
+2. AWS 인증은 `AWS_PROFILE`을 사용합니다.
 
-### Install Argo CD on EKS
+### EKS에 Argo CD 설치
 
-Apply the base Terraform stack first and wait for `WINC-eks` to become active. Then plan and apply the Argo CD add-on with the same AWS profile and access to the EKS API.
+먼저 기본 Terraform 스택을 적용하고 `WINC-eks` 클러스터가 활성화될 때까지 기다립니다. 그다음 동일한 AWS 프로파일과 EKS API에 접근할 수 있는 환경에서 Argo CD 애드온의 plan과 apply를 실행합니다.
 
 ```sh
 export AWS_PROFILE=h-app
@@ -42,7 +42,7 @@ terraform -chdir=terraform apply "$plan_file"
 rm "$plan_file"
 ```
 
-Keep the enable and configuration variables in your Terraform environment while you want Argo CD installed. The default install uses a ClusterIP service and Argo CD's local `admin` account. Open `https://localhost:8080` after starting the port forward. Use the kubeconfig context for `WINC-eks`.
+Argo CD 설치를 유지하려면 활성화 및 설정 관련 환경 변수를 Terraform 실행 환경에 계속 유지해야 합니다. 기본 설치에서는 ClusterIP 서비스와 Argo CD 로컬 `admin` 계정을 사용합니다. `WINC-eks`용 kubeconfig 컨텍스트로 포트 포워딩을 시작한 뒤 `https://localhost:8080`으로 접속하세요.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
@@ -50,19 +50,17 @@ kubectl --context winc-h-app -n argocd get secret argocd-initial-admin-secret -o
 kubectl --context winc-h-app -n argocd port-forward svc/argocd-server 8080:443
 ```
 
-For public access, set `TF_VAR_argocd_public_ingress=true` before planning. The ALB uses an issued ACM certificate for `TF_VAR_domain_name` in the EKS region. Its names must cover `TF_VAR_argocd_hostname`, which defaults to `argocd.hinco.dev`. After the Ingress gets an address, create a DNS-only Cloudflare CNAME from the Argo CD hostname to the ALB hostname.
+외부에서 공개 접속하려면 plan 전에 `TF_VAR_argocd_public_ingress=true`를 설정하세요. ALB는 EKS 리전에 발급된 `TF_VAR_domain_name`용 ACM 인증서를 사용하며, 인증서에 `TF_VAR_argocd_hostname`(기본값 `argocd.hinco.dev`)이 포함되어야 합니다. Ingress에 주소가 할당되면 Cloudflare에서 Argo CD 호스트 이름을 ALB 호스트 이름으로 가리키는 DNS-only CNAME 레코드를 생성하세요.
 
 ```sh
 kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
 ```
 
-For GitHub login, register the Argo CD URL followed by `/api/dex/callback` as the callback on each OAuth app. Set `TF_VAR_argocd_github_sso=true` and provide `TF_VAR_privateGithubClientId` and `TF_VAR_privateGithubClientSecret` through the local environment. To add the organization connector, also set `TF_VAR_argocd_github_org`, `TF_VAR_orgGithubClientId`, and `TF_VAR_orgGithubClientSecret`. SSO disables the local admin account and grants `role:admin` to the numeric GitHub ID in `TF_VAR_argocd_github_admin_user_id`, which defaults to the existing `hinco114` account. Keep the OAuth variables available for both plan and apply. Increase `TF_VAR_argocd_github_oauth_revision` when rotating credentials or adding or removing the organization connector.
+Authentik을 통한 직접 OIDC 로그인을 사용하려면 [별도의 Authentik Terraform 루트](terraform-authentik/README.md)로 애플리케이션과 접근 그룹을 먼저 생성하세요.
 
-For direct OIDC through Authentik, create the application and access groups with the [separate Authentik Terraform root](terraform-authentik/README.md).
+### EKS에 External Secrets Operator 설치
 
-### Install External Secrets Operator on EKS
-
-Apply the base Terraform stack first and wait for the EKS cluster to be active. Then enable ESO with the same AWS profile and a network path to the EKS API.
+먼저 기본 Terraform 스택을 적용하고 EKS 클러스터가 활성화될 때까지 기다립니다. 그다음 동일한 AWS 프로파일과 EKS API에 접근할 수 있는 네트워크 환경에서 External Secrets Operator를 활성화합니다.
 
 ```sh
 export AWS_PROFILE=h-app
@@ -74,11 +72,11 @@ terraform -chdir=terraform apply "$plan_file"
 rm "$plan_file"
 ```
 
-Terraform installs the controller and its CRDs in the cluster. The controller runs in the `external-secrets` namespace. Keep `TF_VAR_enable_external_secrets=true` in your Terraform environment while you want the release installed. To sync secrets, configure a `SecretStore` or `ClusterSecretStore`, grant it access to the source secrets, and create the corresponding `ExternalSecret` resources.
+Terraform이 클러스터에 컨트롤러와 CRD를 설치하며, 컨트롤러는 `external-secrets` 네임스페이스에서 실행됩니다. 설치를 유지하려면 Terraform 실행 환경에 `TF_VAR_enable_external_secrets=true`를 유지하세요. 시크릿을 동기화하려면 `SecretStore` 또는 `ClusterSecretStore`를 구성해 원본 시크릿 접근 권한을 부여한 뒤 `ExternalSecret` 리소스를 생성하면 됩니다.
 
-### Use the EKS Auto Mode workload pools
+### EKS Auto Mode 워크로드 풀 사용
 
-After EKS Auto Mode is active, apply the manifests using the kubeconfig context for `WINC-eks`. The `winc-apps` pool uses On-Demand capacity and `winc-spot` uses Spot capacity. Both pools use the `default` NodeClass provisioned by the built-in `general-purpose` pool.
+EKS Auto Mode가 활성화되면 `WINC-eks`용 kubeconfig 컨텍스트로 매니페스트를 적용합니다. `winc-apps` 풀은 온디맨드(On-Demand) 용량을, `winc-spot` 풀은 스팟(Spot) 용량을 사용합니다. 두 풀 모두 기본 `general-purpose` 풀이 제공하는 `default` NodeClass를 사용합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
@@ -86,7 +84,7 @@ kubectl --context winc-h-app apply -k k8s/common/karpenter/base
 kubectl --context winc-h-app get nodepool winc-apps winc-spot
 ```
 
-To run a workload on `winc-apps`, set these fields in its Pod spec.
+`winc-apps` 풀에서 워크로드를 실행하려면 Pod 스펙에 아래 필드를 설정하세요.
 
 ```yaml
 nodeSelector:
@@ -98,15 +96,25 @@ tolerations:
     effect: NoSchedule
 ```
 
-For a workload that can tolerate interruption, use `winc-spot` as both the node selector and toleration value. A Pod that selects `winc-spot` waits for Spot capacity when none is available.
+중단을 허용할 수 있는 워크로드는 `nodeSelector`와 `tolerations` 값에 모두 `winc-spot`을 지정하세요. `winc-spot`을 선택한 Pod는 스팟 용량이 없을 때 확보될 때까지 대기합니다.
 
-## Environment Variables
+## 환경 변수
 
-Table of Environment Variables
+`.env.example` 및 Terraform 실행 시 사용하는 주요 환경 변수입니다.
 
-| Name                  | Description           | Default | Required                  | Allowed Values        |
-| --------------------- | --------------------- | ------- | ------------------------- | --------------------- |
-| AWS_ACCESS_KEY_ID     | AWS Access Key ID     |         | Yes                       | AWS provided value    |
-| AWS_SECRET_ACCESS_KEY | AWS Secret Access Key |         | Yes                       | AWS provided value    |
-| GITHUB_ID             | Github ID             |         | If use private repository | Github provided value |
-| GITHUB_SECRET         | Github Secret         |         | If use private repository | Github provided value |
+| 이름 | 설명 | 기본값 | 필수 여부 | 비고 |
+| --- | --- | --- | --- | --- |
+| `AWS_PROFILE` | AWS CLI 및 Terraform에서 사용할 AWS 프로파일 | | 예 | 예: `h-app` |
+| `TAILSCALE_AUTHKEY` | Bastion용 Tailscale 인증 키 | | SSM 저장 시 | `scripts/push_tailscale_to_ssm.sh`에서 사용 |
+| `TF_VAR_cloudflare_api_token` | ACM DNS 검증 레코드 생성용 Cloudflare API 토큰 | | 예 | |
+| `TF_VAR_cloudflare_zone_id` | Cloudflare DNS Zone ID | | 예 | |
+| `TF_VAR_domain_name` | ACM 인증서 기본 도메인 | | 예 | |
+| `TF_VAR_subject_alternative_names` | ACM 인증서 SAN 목록 | `[]` | 아니요 | 예: `'["*.domain.com"]'` |
+| `TF_VAR_enable_argocd` | EKS에 Argo CD 설치 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_argocd_public_ingress` | Argo CD 공개 ALB Ingress 활성화 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_enable_external_secrets` | EKS에 External Secrets Operator 설치 여부 | `false` | 아니요 | `true` / `false` |
+| `AUTHENTIK_URL` | Authentik 기본 URL | | `terraform-authentik` 사용 시 | 예: `https://authentik.example.com` |
+| `AUTHENTIK_TOKEN` | Authentik API 토큰 | | `terraform-authentik` 사용 시 | |
+| `TF_VAR_argocd_admin_usernames` | Argo CD 관리자 권한을 부여할 Authentik 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
+| `TF_VAR_argocd_viewer_usernames` | Argo CD 읽기 전용 권한을 부여할 Authentik 사용자 목록 | `[]` | 아니요 | |
+| `TF_VAR_argocd_url` | Authentik OIDC 콜백 등록용 Argo CD 기본 URL | `https://argocd.hinco.dev` | 아니요 | |

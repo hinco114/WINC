@@ -30,7 +30,6 @@ EKS 클러스터가 활성화되면 Authentik Terraform 출력값을 EKS Terrafo
 export AWS_PROFILE=h-app
 export TF_VAR_enable_argocd=true
 export TF_VAR_argocd_public_ingress=true
-export TF_VAR_argocd_github_sso=false
 TF_VAR_argocd_oidc=$(terraform -chdir=terraform-authentik output -json argocd_oidc)
 TF_VAR_argocd_oidc_client_secret=$(terraform -chdir=terraform-authentik output -raw argocd_client_secret)
 export TF_VAR_argocd_oidc TF_VAR_argocd_oidc_client_secret
@@ -41,6 +40,6 @@ terraform -chdir=terraform apply "$plan_file"
 rm "$plan_file"
 ```
 
-포트 포워딩으로 테스트할 때는 `TF_VAR_argocd_public_ingress=false`로 설정하세요. 다른 공개 도메인을 쓰면 `TF_VAR_argocd_hostname`을 `TF_VAR_argocd_url`에 사용한 호스트 이름과 맞추세요. ACM과 DNS 설정은 [EKS Argo CD 설치 안내](../README.md#install-argo-cd-on-eks)를 참고하세요.
+포트 포워딩으로 테스트할 때는 `TF_VAR_argocd_public_ingress=false`로 설정하세요. 다른 공개 도메인을 쓰면 `TF_VAR_argocd_hostname`을 `TF_VAR_argocd_url`에 사용한 호스트 이름과 맞추세요. ACM과 DNS 설정은 [EKS Argo CD 설치 안내](../README.md#eks에-argo-cd-설치)를 참고하세요.
 
 Argo CD는 Authentik 그룹을 `role:admin`과 `role:readonly`에 매핑합니다. 클라이언트 시크릿은 Terraform이 Kubernetes Secret에 직접 기록합니다. 초기 설정 중에는 Argo CD의 로컬 관리자 계정을 쓸 수 있습니다. Authentik 로그인을 확인한 뒤 `TF_VAR_argocd_oidc` JSON에서 `disable_local_admin`을 `true`로 설정하면 로컬 관리자 계정을 비활성화할 수 있습니다. 클라이언트 시크릿을 교체할 때는 같은 JSON의 `secret_revision`을 기본값 `1`에서 올려 Terraform이 Kubernetes Secret을 갱신하도록 하세요.

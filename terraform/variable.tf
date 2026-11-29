@@ -14,37 +14,7 @@ variable "common_tags" {
   }
 }
 
-variable "privateGithubClientId" {
-  type      = string
-  default   = null
-  ephemeral = true
-}
-
-variable "privateGithubClientSecret" {
-  type      = string
-  default   = null
-  sensitive = true
-  ephemeral = true
-}
-
-variable "orgGithubClientId" {
-  type      = string
-  default   = null
-  ephemeral = true
-}
-
-variable "orgGithubClientSecret" {
-  type      = string
-  default   = null
-  sensitive = true
-  ephemeral = true
-}
-
 variable "cloudflare_zone_id" {
-  type = string
-}
-
-variable "cloudflare_email" {
   type = string
 }
 
@@ -99,33 +69,6 @@ variable "argocd_hostname" {
     condition     = length(var.argocd_hostname) <= 253 && can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.argocd_hostname))
     error_message = "argocd_hostname에는 스킴, 포트, 경로를 제외한 소문자 DNS 호스트 이름을 입력하세요."
   }
-}
-
-variable "argocd_github_sso" {
-  description = "Dex를 통한 GitHub OAuth를 활성화하고 Argo CD 기본 관리자 계정을 비활성화할지 여부입니다."
-  type        = bool
-  default     = false
-  nullable    = false
-}
-
-variable "argocd_github_org" {
-  description = "선택적으로 추가하는 두 번째 Dex 커넥터에서 사용할 GitHub 조직입니다."
-  type        = string
-  default     = null
-}
-
-variable "argocd_github_admin_user_id" {
-  description = "Argo CD 관리자 역할을 부여할 숫자 형식의 GitHub 사용자 ID입니다. 기본값은 hinco114의 ID입니다."
-  type        = string
-  default     = "19554055"
-  nullable    = false
-}
-
-variable "argocd_github_oauth_revision" {
-  description = "Argo CD의 GitHub OAuth 자격 증명을 교체하거나 활성화된 커넥터를 변경할 때 올리는 리비전 번호입니다."
-  type        = number
-  default     = 1
-  nullable    = false
 }
 
 variable "argocd_oidc" {

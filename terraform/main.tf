@@ -89,17 +89,6 @@ module "argocd" {
     subnet_ids      = module.vpc.public_subnets
   } : null
 
-  github_sso_enabled    = var.argocd_github_sso
-  github_org            = var.argocd_github_org
-  github_admin_user_id  = var.argocd_github_admin_user_id
-  github_oauth_revision = var.argocd_github_oauth_revision
-  github_oauth = var.argocd_github_sso ? {
-    private_client_id     = var.privateGithubClientId
-    private_client_secret = var.privateGithubClientSecret
-    org_client_id         = var.orgGithubClientId
-    org_client_secret     = var.orgGithubClientSecret
-  } : null
-
   oidc               = var.argocd_oidc
   oidc_client_secret = var.argocd_oidc_client_secret
 }
@@ -119,6 +108,5 @@ module "acm" {
   domain_name               = var.domain_name
   subject_alternative_names = var.subject_alternative_names
   cloudflare_zone_id        = var.cloudflare_zone_id
-  cloudflare_email          = var.cloudflare_email
   cloudflare_api_token      = var.cloudflare_api_token
 }
