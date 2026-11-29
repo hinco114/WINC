@@ -50,3 +50,10 @@ variable "subject_alternative_names" {
   type    = list(string)
   default = []
 }
+
+variable "tailscale_authkey_parameter_name" {
+  type        = string
+  default     = "/winc/tailscale/authkey"
+  nullable    = false
+  description = "SSM SecureString parameter name that contains Tailscale auth key"
+}
