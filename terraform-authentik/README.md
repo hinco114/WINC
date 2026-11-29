@@ -1,17 +1,25 @@
-# Argo CD용 Authentik 설정
+# Authentik 애플리케이션 설정
 
-이 Terraform 루트는 기존 Authentik 인스턴스에 Argo CD용 OIDC 애플리케이션을 구성합니다. 클라이언트 시크릿을 사용하는 OAuth2 클라이언트와 접근 그룹 두 개를 생성합니다. 기본 그룹은 `argocd-admins`와 `argocd-viewers`이며, 두 그룹 중 하나에 속하면 애플리케이션에 접근할 수 있습니다. Terraform은 기존 Authentik 사용자의 사용자 이름을 받아 그룹 멤버십을 관리합니다.
+이 Terraform 루트는 기존 Authentik 인스턴스에 아래 애플리케이션과 접근 권한을 구성합니다.
+
+- **Argo CD (OIDC)**: 클라이언트 시크릿을 사용하는 OAuth2 클라이언트와 접근 그룹(`argocd-admins`, `argocd-viewers`)
+- **AWS IAM IdentityCenter (SAML)**: AWS IAM Identity Center용 SAML 2.0 Provider, 애플리케이션, 사용자 접근 바인딩
+- **hinco-dsm (OIDC)**: Synology DSM용 OAuth2/OIDC Provider(`sub_mode = "user_username"`), 애플리케이션, 사용자 접근 바인딩
 
 ## Authentik 애플리케이션 생성
 
-Terraform 1.11 이상과 `goauthentik/authentik` 2026.8.0에 호환되는 Authentik 인스턴스를 사용합니다. `AUTHENTIK_URL`에는 Authentik 기본 URL을 지정하고, `AUTHENTIK_TOKEN`은 로컬 환경 변수로 전달합니다. 토큰에는 사용자, 플로우, 스코프 매핑, 서명 인증서 ID를 읽을 권한과 애플리케이션, OAuth2 Provider, 그룹, 바인딩을 관리할 권한이 필요합니다.
+Terraform 1.11 이상과 `goauthentik/authentik` 2026.8.0에 호환되는 Authentik 인스턴스를 사용합니다. `AUTHENTIK_URL`에는 Authentik 기본 URL을 지정하고, `AUTHENTIK_TOKEN`은 로컬 환경 변수로 전달합니다. 토큰에는 사용자, 플로우, 스코프/SAML 프로퍼티 매핑, 서명 인증서 ID를 읽을 권한과 애플리케이션, OAuth2/SAML Provider, 그룹, 바인딩을 관리할 권한이 필요합니다.
 
-Argo CD의 기본 URL은 `https://argocd.hinco.dev`입니다. 다른 주소를 쓰면 `TF_VAR_argocd_url`을 설정하세요. 포트 포워딩으로 테스트할 때는 `https://localhost:8080`을 사용합니다. Authentik에는 기본 URL 뒤에 `/auth/callback`을 붙인 주소가 콜백으로 등록됩니다.
+Argo CD의 기본 URL은 `https://argocd.hinco.dev`, DSM의 기본 URL은 `https://dsm.hinco.dev`입니다. 다른 주소를 쓰면 `TF_VAR_argocd_url`이나 `TF_VAR_dsm_url`을 설정하세요. AWS IAM Identity Center의 ACS URL과 Audience(Issuer URL)는 환경 변수로 전달합니다.
 
 ```sh
 export AUTHENTIK_URL=https://authentik.example.com
 export TF_VAR_argocd_admin_usernames='["existing-admin"]'
 export TF_VAR_argocd_viewer_usernames='["existing-viewer"]'
+export TF_VAR_aws_iam_identity_center_acs_url='https://ap-northeast-2.signin.aws/platform/saml/acs/...'
+export TF_VAR_aws_iam_identity_center_audience='https://ap-northeast-2.signin.aws.amazon.com/platform/saml/d-...'
+export TF_VAR_aws_iam_identity_center_usernames='["existing-user"]'
+export TF_VAR_dsm_usernames='["existing-user"]'
 terraform -chdir=terraform-authentik init
 
 plan_file=$(mktemp)
@@ -20,7 +28,18 @@ terraform -chdir=terraform-authentik apply "$plan_file"
 rm "$plan_file"
 ```
 
-읽기 전용 사용자 목록은 생략할 수 있습니다. 기본 앱이나 그룹 이름을 이미 쓰고 있다면 `TF_VAR_argocd_slug`를 다른 값으로 지정하세요. 이 루트는 기본적으로 별도의 로컬 state를 사용합니다. OAuth 클라이언트 시크릿이 이 state에 저장되므로 state와 저장된 plan의 접근 권한을 제한하세요. 서명 인증서는 메타데이터만 조회합니다.
+읽기 전용 사용자 목록은 생략할 수 있습니다. 기본 앱이나 그룹 이름을 이미 쓰고 있다면 `TF_VAR_argocd_slug`, `TF_VAR_aws_iam_identity_center_slug`, `TF_VAR_dsm_slug`를 다른 값으로 지정하거나 기존 수동 리소스를 정리한 뒤 적용하세요. 이 루트는 기본적으로 별도의 로컬 state를 사용합니다. OAuth 클라이언트 시크릿이 이 state에 저장되므로 state와 저장된 plan의 접근 권한을 제한하세요. 서명 인증서는 메타데이터만 조회합니다.
+
+적용 후 AWS IAM Identity Center와 Synology DSM에 새 설정을 반영할 때는 아래 출력값을 사용할 수 있습니다.
+
+```sh
+# AWS IAM Identity Center에 업로드할 SAML IdP 메타데이터 XML 저장
+terraform -chdir=terraform-authentik output -raw aws_iam_identity_center_saml_metadata > aws-idp-metadata.xml
+
+# Synology DSM OIDC 설정값 및 클라이언트 시크릿 확인
+terraform -chdir=terraform-authentik output -json dsm_oidc
+terraform -chdir=terraform-authentik output -raw dsm_client_secret
+```
 
 ## EKS의 Argo CD에 연결
 

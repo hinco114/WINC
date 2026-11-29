@@ -118,3 +118,8 @@ tolerations:
 | `TF_VAR_argocd_admin_usernames` | Argo CD 관리자 권한을 부여할 Authentik 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
 | `TF_VAR_argocd_viewer_usernames` | Argo CD 읽기 전용 권한을 부여할 Authentik 사용자 목록 | `[]` | 아니요 | |
 | `TF_VAR_argocd_url` | Authentik OIDC 콜백 등록용 Argo CD 기본 URL | `https://argocd.hinco.dev` | 아니요 | |
+| `TF_VAR_aws_iam_identity_center_acs_url` | AWS IAM Identity Center SAML ACS URL | | `terraform-authentik` 사용 시 | |
+| `TF_VAR_aws_iam_identity_center_audience` | AWS IAM Identity Center SAML Audience URL | | `terraform-authentik` 사용 시 | |
+| `TF_VAR_aws_iam_identity_center_usernames` | AWS IAM Identity Center 접근 권한을 부여할 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
+| `TF_VAR_dsm_usernames` | Synology DSM 접근 권한을 부여할 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
+| `TF_VAR_dsm_url` | Synology DSM 기본 URL | `https://dsm.hinco.dev` | 아니요 | |
