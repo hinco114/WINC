@@ -93,13 +93,30 @@ module "argocd" {
   oidc_client_secret = var.argocd_oidc_client_secret
 }
 
+locals {
+  ghcr_pull_secret_enabled = (
+    try(trimspace(var.ghcr_github_app_id), "") != "" &&
+    try(trimspace(var.ghcr_github_app_install_id), "") != "" &&
+    try(trimspace(var.ghcr_github_app_private_key_path), "") != ""
+  )
+}
+
 module "external_secrets" {
   count  = var.enable_external_secrets ? 1 : 0
   source = "../terraform-modules/eks-plugins/external-secrets"
 
   providers = {
-    helm = helm.eks
+    helm       = helm.eks
+    kubernetes = kubernetes.eks
   }
+
+  ghcr_pull_secret = local.ghcr_pull_secret_enabled ? {
+    app_id       = var.ghcr_github_app_id
+    install_id   = var.ghcr_github_app_install_id
+    key_revision = var.ghcr_github_app_key_revision
+  } : null
+
+  ghcr_github_app_private_key = var.enable_external_secrets && local.ghcr_pull_secret_enabled ? file(pathexpand(trimspace(var.ghcr_github_app_private_key_path))) : null
 }
 
 module "acm" {

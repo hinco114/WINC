@@ -1,0 +1,14 @@
+secretName: github-image-pull
+generatorName: ghcr-token-generator
+appID: ""
+installID: ""
+privateKeySecretName: github-app-pem
+privateKeySecretNamespace: external-secrets
+privateKeySecretKey: private-key
+refreshInterval: 30m
+excludedNamespaces:
+  - kube-system
+  - kube-public
+  - kube-node-lease
+  - argocd
+  - external-secrets

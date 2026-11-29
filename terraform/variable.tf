@@ -45,6 +45,59 @@ variable "enable_external_secrets" {
   nullable    = false
 }
 
+variable "ghcr_github_app_id" {
+  description = "GHCR Private 이미지 pull용 GitHub App ID입니다. install_id 및 private_key_path와 함께 설정하면 자동으로 구성됩니다."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = try(trimspace(var.ghcr_github_app_id), "") == "" || can(regex("^[0-9]+$", trimspace(var.ghcr_github_app_id)))
+    error_message = "ghcr_github_app_id에는 숫자 형식의 GitHub App ID를 입력하세요."
+  }
+}
+
+variable "ghcr_github_app_install_id" {
+  description = "GHCR Private 이미지 pull용 GitHub App Installation ID입니다."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = try(trimspace(var.ghcr_github_app_install_id), "") == "" || can(regex("^[0-9]+$", trimspace(var.ghcr_github_app_install_id)))
+    error_message = "ghcr_github_app_install_id에는 숫자 형식의 Installation ID를 입력하세요."
+  }
+}
+
+variable "ghcr_github_app_private_key_path" {
+  description = "GHCR Private 이미지 pull용 GitHub App Private Key(.pem) 파일 경로입니다."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = try(trimspace(var.ghcr_github_app_private_key_path), "") == "" || fileexists(pathexpand(trimspace(var.ghcr_github_app_private_key_path)))
+    error_message = "ghcr_github_app_private_key_path에 지정한 키 파일이 존재하지 않습니다."
+  }
+
+  validation {
+    condition = (
+      (try(trimspace(var.ghcr_github_app_id), "") == "" && try(trimspace(var.ghcr_github_app_install_id), "") == "" && try(trimspace(var.ghcr_github_app_private_key_path), "") == "") ||
+      (try(trimspace(var.ghcr_github_app_id), "") != "" && try(trimspace(var.ghcr_github_app_install_id), "") != "" && try(trimspace(var.ghcr_github_app_private_key_path), "") != "")
+    )
+    error_message = "GHCR GitHub App 자동 구성을 사용하려면 ghcr_github_app_id, ghcr_github_app_install_id, ghcr_github_app_private_key_path 세 값을 모두 설정하거나 모두 비워 두세요."
+  }
+}
+
+variable "ghcr_github_app_key_revision" {
+  description = "GHCR GitHub App Private Key를 교체할 때 올리는 쓰기 전용 리비전 번호입니다."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = var.ghcr_github_app_key_revision >= 1 && floor(var.ghcr_github_app_key_revision) == var.ghcr_github_app_key_revision
+    error_message = "ghcr_github_app_key_revision에는 양의 정수를 입력하세요."
+  }
+}
+
 variable "enable_argocd" {
   description = "EKS 클러스터가 준비된 뒤 Argo CD를 설치할지 여부입니다."
   type        = bool

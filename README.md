@@ -74,6 +74,21 @@ rm "$plan_file"
 
 Terraform이 클러스터에 컨트롤러와 CRD를 설치하며, 컨트롤러는 `external-secrets` 네임스페이스에서 실행됩니다. 설치를 유지하려면 Terraform 실행 환경에 `TF_VAR_enable_external_secrets=true`를 유지하세요. 시크릿을 동기화하려면 `SecretStore` 또는 `ClusterSecretStore`를 구성해 원본 시크릿 접근 권한을 부여한 뒤 `ExternalSecret` 리소스를 생성하면 됩니다.
 
+#### GHCR Private 이미지 Pull 자동 구성 (GitHub App)
+
+`TF_VAR_enable_external_secrets=true`와 함께 아래 GitHub App 환경 변수 3개가 모두 설정되어 있으면, Terraform이 `external-secrets` 네임스페이스에 쓰기 전용(`data_wo`)으로 Private Key Secret을 생성하고 ESO의 `ClusterGenerator`(`GithubAccessToken`)와 `ClusterExternalSecret`을 자동 구성합니다.
+
+```sh
+export TF_VAR_enable_external_secrets=true
+export TF_VAR_ghcr_github_app_id="123456"
+export TF_VAR_ghcr_github_app_install_id="98765432"
+export TF_VAR_ghcr_github_app_private_key_path="~/.ssh/github-app.private-key.pem"
+```
+
+- 30분마다 1시간 만료 토큰(`ghs_...`)을 자동 재발급해 시스템 네임스페이스(`kube-system`, `kube-public`, `kube-node-lease`, `argocd`, `external-secrets`)를 제외한 모든 네임스페이스에 `github-image-pull` Secret을 동기화합니다.
+- 앱 매니페스트에서는 별도 네임스페이스 라벨이나 `ExternalSecret` 없이 Pod/Deployment 또는 ServiceAccount에 `imagePullSecrets: [{ name: github-image-pull }]`만 지정하면 됩니다.
+- Private Key 파일을 교체할 때는 `TF_VAR_ghcr_github_app_key_revision` 값을 올려 다시 적용하세요.
+
 ### EKS Auto Mode 워크로드 풀 사용
 
 EKS Auto Mode가 활성화되면 `WINC-eks`용 kubeconfig 컨텍스트로 매니페스트를 적용합니다. `winc-apps` 풀은 온디맨드(On-Demand) 용량을, `winc-spot` 풀은 스팟(Spot) 용량을 사용합니다. 두 풀 모두 기본 `general-purpose` 풀이 제공하는 `default` NodeClass를 사용합니다.
@@ -113,6 +128,10 @@ tolerations:
 | `TF_VAR_enable_argocd` | EKS에 Argo CD 설치 여부 | `false` | 아니요 | `true` / `false` |
 | `TF_VAR_argocd_public_ingress` | Argo CD 공개 ALB Ingress 활성화 여부 | `false` | 아니요 | `true` / `false` |
 | `TF_VAR_enable_external_secrets` | EKS에 External Secrets Operator 설치 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_ghcr_github_app_id` | GHCR Pull용 GitHub App ID | | GHCR 자동 구성 시 | 숫자 형식 |
+| `TF_VAR_ghcr_github_app_install_id` | GHCR Pull용 GitHub App Installation ID | | GHCR 자동 구성 시 | 숫자 형식 |
+| `TF_VAR_ghcr_github_app_private_key_path` | GHCR Pull용 GitHub App Private Key(`.pem`) 파일 경로 | | GHCR 자동 구성 시 | `~/` 경로 지원 |
+| `TF_VAR_ghcr_github_app_key_revision` | GHCR Private Key 교체 시 올리는 쓰기 전용 리비전 | `1` | 아니요 | 양의 정수 |
 | `AUTHENTIK_URL` | Authentik 기본 URL | | `terraform-authentik` 사용 시 | 예: `https://authentik.example.com` |
 | `AUTHENTIK_TOKEN` | Authentik API 토큰 | | `terraform-authentik` 사용 시 | |
 | `TF_VAR_argocd_admin_usernames` | Argo CD 관리자 권한을 부여할 Authentik 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
