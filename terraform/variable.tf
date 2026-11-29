@@ -57,3 +57,10 @@ variable "tailscale_authkey_parameter_name" {
   nullable    = false
   description = "SSM SecureString parameter name that contains Tailscale auth key"
 }
+
+variable "enable_external_secrets" {
+  description = "Install External Secrets Operator after the EKS cluster is available."
+  type        = bool
+  default     = false
+  nullable    = false
+}

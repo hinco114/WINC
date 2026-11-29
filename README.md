@@ -28,6 +28,22 @@ I'll do my best to make it easy to use using Terraform, GitOps, Environment Vari
 
 1. Set `.env` file using `.env.example` file. Recommanded to use `direnv`.
 
+### Install External Secrets Operator on EKS
+
+Apply the base Terraform stack first and wait for the EKS cluster to be active. Then enable ESO with the same AWS profile and a network path to the EKS API.
+
+```sh
+export AWS_PROFILE=h-app
+export TF_VAR_enable_external_secrets=true
+plan_file=$(mktemp)
+terraform -chdir=terraform init
+terraform -chdir=terraform plan -out="$plan_file"
+terraform -chdir=terraform apply "$plan_file"
+rm "$plan_file"
+```
+
+Terraform installs the controller and its CRDs in the cluster. The controller runs in the `external-secrets` namespace. Keep `TF_VAR_enable_external_secrets=true` in your Terraform environment while you want the release installed. To sync secrets, configure a `SecretStore` or `ClusterSecretStore`, grant it access to the source secrets, and create the corresponding `ExternalSecret` resources.
+
 ## Environment Variables
 
 Table of Environment Variables

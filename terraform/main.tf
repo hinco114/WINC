@@ -86,12 +86,14 @@ module "eks-cluster" {
 #   orgGithubClientSecret = var.orgGithubClientSecret
 # }
 
-# module "secrets-store" {
-#   source = "../terraform-modules/eks-plugins/secretstore"
-#   depends_on = [ module.eks-cluster ]
+module "external_secrets" {
+  count  = var.enable_external_secrets ? 1 : 0
+  source = "../terraform-modules/eks-plugins/external-secrets"
 
-#   secrets_store_config_path = "./configs/secretstore-values.yaml"
-# }
+  providers = {
+    helm = helm.eks
+  }
+}
 
 module "acm" {
   source = "../terraform-modules/acm"
