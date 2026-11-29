@@ -55,3 +55,45 @@ resource "helm_release" "argocd" {
     }
   }
 }
+
+resource "helm_release" "argocd_apps" {
+  count = var.bootstrap_root_app != null ? 1 : 0
+
+  name       = "argocd-apps"
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argocd-apps"
+  version    = var.argocd_apps_version
+  namespace  = kubernetes_namespace_v1.argocd.metadata[0].name
+  atomic     = true
+  wait       = true
+  timeout    = 300
+
+  values = [
+    yamlencode({
+      applications = {
+        (var.bootstrap_root_app.name) = {
+          namespace  = kubernetes_namespace_v1.argocd.metadata[0].name
+          finalizers = ["resources-finalizer.argocd.argoproj.io"]
+          project    = "default"
+          source = {
+            repoURL        = var.bootstrap_root_app.repo_url
+            targetRevision = var.bootstrap_root_app.target_revision
+            path           = var.bootstrap_root_app.path
+          }
+          destination = {
+            server    = "https://kubernetes.default.svc"
+            namespace = kubernetes_namespace_v1.argocd.metadata[0].name
+          }
+          syncPolicy = {
+            automated = {
+              prune    = true
+              selfHeal = true
+            }
+          }
+        }
+      }
+    })
+  ]
+
+  depends_on = [helm_release.argocd]
+}

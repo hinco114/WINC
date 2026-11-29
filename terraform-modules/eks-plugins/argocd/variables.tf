@@ -9,6 +9,24 @@ variable "argocd_version" {
   default     = "10.20.0"
 }
 
+variable "argocd_apps_version" {
+  description = "루트 Application 등록에 사용하는 argocd-apps Helm 차트 버전입니다."
+  type        = string
+  default     = "2.0.10"
+  nullable    = false
+}
+
+variable "bootstrap_root_app" {
+  description = "argocd-apps 차트로 자동 등록할 App-of-Apps 루트 Application 설정입니다."
+  type = object({
+    name            = optional(string, "winc-infra")
+    repo_url        = string
+    target_revision = optional(string, "main")
+    path            = string
+  })
+  default = null
+}
+
 variable "public_ingress" {
   description = "Argo CD ALB에 사용할 공개 호스트 이름, 발급된 ACM 인증서, VPC 퍼블릭 서브넷입니다."
   type = object({

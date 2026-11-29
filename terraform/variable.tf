@@ -144,3 +144,24 @@ variable "argocd_oidc_client_secret" {
   sensitive   = true
   ephemeral   = true
 }
+
+variable "enable_argocd_infra_bootstrap" {
+  description = "Argo CD 설치 시 argocd-apps 차트로 인프라 루트 Application(winc-infra)을 자동 등록할지 여부입니다."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "argocd_infra_repo_url" {
+  description = "Argo CD 인프라 루트 Application이 동기화할 Git 저장소 URL입니다."
+  type        = string
+  default     = "https://github.com/hinco114/WINC.git"
+  nullable    = false
+}
+
+variable "argocd_infra_target_revision" {
+  description = "Argo CD 인프라 루트 Application이 추적할 Git 브랜치 또는 태그입니다."
+  type        = string
+  default     = "main"
+  nullable    = false
+}

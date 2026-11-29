@@ -91,6 +91,12 @@ module "argocd" {
 
   oidc               = var.argocd_oidc
   oidc_client_secret = var.argocd_oidc_client_secret
+
+  bootstrap_root_app = var.enable_argocd_infra_bootstrap ? {
+    repo_url        = var.argocd_infra_repo_url
+    target_revision = var.argocd_infra_target_revision
+    path            = "k8s/infra/apps"
+  } : null
 }
 
 locals {

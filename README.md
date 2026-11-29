@@ -118,12 +118,14 @@ spec:
 
 ### Argo CD로 인프라 매니페스트 동기화 (App-of-Apps)
 
-Argo CD와 External Secrets Operator 설치가 완료되면 루트 `Application`([k8s/argocd/infra-root-app.yaml](k8s/argocd/infra-root-app.yaml))을 한 번만 적용합니다. 이후 [k8s/infra/apps](k8s/infra/apps) 아래의 인프라 애플리케이션(`karpenter-nodepools`, `ghcr-pull-secret`)을 Argo CD가 자동으로 동기화합니다.
+`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`karpenter-nodepools`, `ghcr-pull-secret`)을 자동으로 동기화합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
-kubectl --context winc-h-app apply -f k8s/argocd/infra-root-app.yaml
+kubectl --context winc-h-app -n argocd get applications
 ```
+
+*(자동 부트스트랩을 끄려면 `TF_VAR_enable_argocd_infra_bootstrap=false`, 다른 브랜치를 추적하려면 `TF_VAR_argocd_infra_target_revision`을 설정하세요.)*
 
 ### EKS Auto Mode 워크로드 풀 사용
 
