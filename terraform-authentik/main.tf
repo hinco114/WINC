@@ -42,9 +42,13 @@ resource "authentik_group" "argocd" {
 }
 
 resource "authentik_provider_oauth2" "argocd" {
-  name               = "Argo CD (${var.argocd_slug})"
-  client_type        = "confidential"
-  client_id          = var.argocd_slug
+  name        = "Argo CD (${var.argocd_slug})"
+  client_type = "confidential"
+  client_id   = var.argocd_slug
+  grant_types = [
+    "authorization_code",
+    "refresh_token",
+  ]
   issuer_mode        = "per_provider"
   authorization_flow = data.authentik_flow.authorization.id
   invalidation_flow  = data.authentik_flow.invalidation.id
