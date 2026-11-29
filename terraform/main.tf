@@ -20,7 +20,7 @@ module "vpc" {
   tag_prefix         = var.tag_prefix
   use_nat_instance   = true
   nat_instance_arch  = "arm64"
-  nat_instance_type  = "t4g.nano"
+  nat_instance_type  = "t4g.micro"
   eip_allocation_ids = [aws_eip.nat_instance_eip.id]
 }
 
@@ -65,9 +65,11 @@ module "eks-cluster" {
   tag_prefix         = var.tag_prefix
   vpc_id             = module.vpc.vpc_id
   subnet_ids         = module.vpc.private_subnets
-  kubernetes_version = "1.33"
+  kubernetes_version = "1.37"
 
-  bastion_security_group_id    = module.bastion.bastion_sg_id
+  bastion_ingress = {
+    security_group_id = module.bastion.bastion_sg_id
+  }
   endpoint_public_access_cidrs = [local.my_ip_cidr]
 }
 

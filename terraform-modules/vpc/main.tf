@@ -105,22 +105,36 @@ resource "aws_instance" "nat_instance" {
   # Enable IP forwarding and NAT
   user_data = <<-EOF
     #!/bin/bash
-    yum update -y
-    yum install -y iptables iptables-services
+    set -euo pipefail
+
+    # The Elastic IP may be attached shortly after cloud-init starts.
+    for attempt in 1 2 3 4 5; do
+      if dnf install -y iptables iptables-services; then
+        break
+      fi
+      if [ "$attempt" -eq 5 ]; then
+        exit 1
+      fi
+      sleep 10
+    done
 
     # IP 포워딩 활성화
-    echo 'net.ipv4.ip_forward = 1' >> /etc/sysctl.conf
-    sysctl -p
+    echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/99-winc-nat.conf
+    sysctl -p /etc/sysctl.d/99-winc-nat.conf
 
     # NAT 설정을 위한 iptables 규칙
     # 기본 인터페이스 이름 확인 (보통 eth0)
-    INTERFACE=$(ip route | grep default | awk '{print $5}' | head -n1)
+    INTERFACE=$(ip route show default | awk 'NR == 1 {print $5}')
+    test -n "$INTERFACE"
     echo "INTERFACE: $INTERFACE"
 
     # NAT 규칙 추가
-    iptables -t nat -A POSTROUTING -o $INTERFACE -j MASQUERADE
-    iptables -A FORWARD -i $INTERFACE -o $INTERFACE -m state --state RELATED,ESTABLISHED -j ACCEPT
-    iptables -A FORWARD -i $INTERFACE -o $INTERFACE -j ACCEPT
+    iptables -t nat -C POSTROUTING -o "$INTERFACE" -j MASQUERADE ||
+      iptables -t nat -A POSTROUTING -o "$INTERFACE" -j MASQUERADE
+    iptables -C FORWARD -i "$INTERFACE" -o "$INTERFACE" -m state --state RELATED,ESTABLISHED -j ACCEPT ||
+      iptables -A FORWARD -i "$INTERFACE" -o "$INTERFACE" -m state --state RELATED,ESTABLISHED -j ACCEPT
+    iptables -C FORWARD -i "$INTERFACE" -o "$INTERFACE" -j ACCEPT ||
+      iptables -A FORWARD -i "$INTERFACE" -o "$INTERFACE" -j ACCEPT
 
     # iptables 규칙 영구 저장
     service iptables save
@@ -184,7 +198,7 @@ resource "aws_route_table" "private_route_table" {
 
   route {
     cidr_block           = "0.0.0.0/0"
-    network_interface_id = data.aws_network_interface.nat_instance_eni[local.nat_distribution[count.index] - 1].id
+    network_interface_id = aws_instance.nat_instance[local.nat_distribution[count.index] - 1].primary_network_interface_id
   }
 
   tags = {

@@ -14,9 +14,12 @@ variable "kubernetes_version" {
   type = string
 }
 
-variable "bastion_security_group_id" {
-  type    = string
-  default = null
+variable "bastion_ingress" {
+  type = object({
+    security_group_id = string
+  })
+  default     = null
+  description = "Allow the Bastion security group to reach the private EKS endpoint."
 }
 
 variable "endpoint_public_access_cidrs" {

@@ -28,13 +28,3 @@ data "aws_eip" "provided" {
   count = var.use_nat_instance && length(var.eip_allocation_ids) == var.nat_instance_count ? var.nat_instance_count : 0
   id    = var.eip_allocation_ids[count.index]
 }
-
-# NAT 인스턴스 ENI 조회
-data "aws_network_interface" "nat_instance_eni" {
-  count = var.use_nat_instance ? var.nat_instance_count : 0
-
-  filter {
-    name   = "attachment.instance-id"
-    values = [aws_instance.nat_instance[count.index].id]
-  }
-}

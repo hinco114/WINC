@@ -26,13 +26,13 @@ module "eks" {
 }
 
 resource "aws_security_group_rule" "ingress_from_bastion" {
-  count = var.bastion_security_group_id != null ? 1 : 0
+  count = var.bastion_ingress != null ? 1 : 0
 
   description              = "Ingress from Bastion"
   protocol                 = "tcp"
   from_port                = 443
   to_port                  = 443
   type                     = "ingress"
-  source_security_group_id = var.bastion_security_group_id
+  source_security_group_id = var.bastion_ingress.security_group_id
   security_group_id        = module.eks.cluster_security_group_id
 }
