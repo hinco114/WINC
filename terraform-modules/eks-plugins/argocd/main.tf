@@ -37,6 +37,22 @@ resource "kubernetes_secret_v1" "github" {
   data_wo_revision = var.github_oauth_revision
 }
 
+resource "kubernetes_secret_v1" "oidc" {
+  count = local.oidc_enabled ? 1 : 0
+
+  metadata {
+    name      = "argocd-oidc"
+    namespace = kubernetes_namespace_v1.argocd.metadata[0].name
+    labels = {
+      "app.kubernetes.io/part-of" = "argocd"
+    }
+  }
+
+  type             = "Opaque"
+  data_wo          = { clientSecret = var.oidc_client_secret }
+  data_wo_revision = var.oidc.secret_revision
+}
+
 resource "helm_release" "argocd" {
   name       = "argocd"
   repository = "https://argoproj.github.io/argo-helm"
@@ -52,5 +68,12 @@ resource "helm_release" "argocd" {
     yamlencode(local.chart_values),
   ]
 
-  depends_on = [kubernetes_secret_v1.github]
+  depends_on = [kubernetes_secret_v1.github, kubernetes_secret_v1.oidc]
+
+  lifecycle {
+    precondition {
+      condition     = var.oidc == null ? true : trimsuffix(var.oidc.argocd_url, "/") == local.argocd_url
+      error_message = "The OIDC application URL must match the Argo CD URL so the registered callback can be used."
+    }
+  }
 }

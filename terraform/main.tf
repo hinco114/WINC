@@ -99,6 +99,9 @@ module "argocd" {
     org_client_id         = var.orgGithubClientId
     org_client_secret     = var.orgGithubClientSecret
   } : null
+
+  oidc               = var.argocd_oidc
+  oidc_client_secret = var.argocd_oidc_client_secret
 }
 
 module "external_secrets" {

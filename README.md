@@ -58,6 +58,8 @@ kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.
 
 For GitHub login, register the Argo CD URL followed by `/api/dex/callback` as the callback on each OAuth app. Set `TF_VAR_argocd_github_sso=true` and provide `TF_VAR_privateGithubClientId` and `TF_VAR_privateGithubClientSecret` through the local environment. To add the organization connector, also set `TF_VAR_argocd_github_org`, `TF_VAR_orgGithubClientId`, and `TF_VAR_orgGithubClientSecret`. SSO disables the local admin account and grants `role:admin` to the numeric GitHub ID in `TF_VAR_argocd_github_admin_user_id`, which defaults to the existing `hinco114` account. Keep the OAuth variables available for both plan and apply. Increase `TF_VAR_argocd_github_oauth_revision` when rotating credentials or adding or removing the organization connector.
 
+For direct OIDC through Authentik, create the application and access groups with the [separate Authentik Terraform root](terraform-authentik/README.md).
+
 ### Install External Secrets Operator on EKS
 
 Apply the base Terraform stack first and wait for the EKS cluster to be active. Then enable ESO with the same AWS profile and a network path to the EKS API.
