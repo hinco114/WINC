@@ -4,21 +4,23 @@
 
 - **Argo CD (OIDC)**: 클라이언트 시크릿을 사용하는 OAuth2 클라이언트와 접근 그룹(`argocd-admins`, `argocd-viewers`)
 - **AWS IAM IdentityCenter (SAML)**: AWS IAM Identity Center용 SAML 2.0 Provider, 애플리케이션, 사용자 접근 바인딩
-- **hinco-dsm (OIDC)**: Synology DSM용 OAuth2/OIDC Provider(`sub_mode = "user_username"`), 애플리케이션, 사용자 접근 바인딩
+- **Synology DSM (OIDC)**: Synology DSM용 OAuth2/OIDC Provider(`sub_mode = "user_username"`), 애플리케이션, 사용자 접근 바인딩
 
 ## Authentik 애플리케이션 생성
 
 Terraform 1.11 이상과 `goauthentik/authentik` 2026.8.0에 호환되는 Authentik 인스턴스를 사용합니다. `AUTHENTIK_URL`에는 Authentik 기본 URL을 지정하고, `AUTHENTIK_TOKEN`은 로컬 환경 변수로 전달합니다. 토큰에는 사용자, 플로우, 스코프/SAML 프로퍼티 매핑, 서명 인증서 ID를 읽을 권한과 애플리케이션, OAuth2/SAML Provider, 그룹, 바인딩을 관리할 권한이 필요합니다.
 
-Argo CD의 기본 URL은 `https://argocd.hinco.dev`, DSM의 기본 URL은 `https://dsm.hinco.dev`입니다. 다른 주소를 쓰면 `TF_VAR_argocd_url`이나 `TF_VAR_dsm_url`을 설정하세요. AWS IAM Identity Center의 ACS URL과 Audience(Issuer URL)는 환경 변수로 전달합니다.
+Argo CD와 DSM의 기본 URL(`TF_VAR_argocd_url`, `TF_VAR_dsm_url`), AWS IAM Identity Center의 ACS URL과 Audience(Issuer URL)는 환경 변수로 전달합니다.
 
 ```sh
 export AUTHENTIK_URL=https://authentik.example.com
+export TF_VAR_argocd_url='https://argocd.example.com'
 export TF_VAR_argocd_admin_usernames='["existing-admin"]'
 export TF_VAR_argocd_viewer_usernames='["existing-viewer"]'
 export TF_VAR_aws_iam_identity_center_acs_url='https://ap-northeast-2.signin.aws/platform/saml/acs/...'
 export TF_VAR_aws_iam_identity_center_audience='https://ap-northeast-2.signin.aws.amazon.com/platform/saml/d-...'
 export TF_VAR_aws_iam_identity_center_usernames='["existing-user"]'
+export TF_VAR_dsm_url='https://dsm.example.com'
 export TF_VAR_dsm_usernames='["existing-user"]'
 terraform -chdir=terraform-authentik init
 

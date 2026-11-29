@@ -50,7 +50,7 @@ kubectl --context winc-h-app -n argocd get secret argocd-initial-admin-secret -o
 kubectl --context winc-h-app -n argocd port-forward svc/argocd-server 8080:443
 ```
 
-외부에서 공개 접속하려면 plan 전에 `TF_VAR_argocd_public_ingress=true`를 설정하세요. ALB는 EKS 리전에 발급된 `TF_VAR_domain_name`용 ACM 인증서를 사용하며, 인증서에 `TF_VAR_argocd_hostname`(기본값 `argocd.hinco.dev`)이 포함되어야 합니다. Ingress에 주소가 할당되면 Cloudflare에서 Argo CD 호스트 이름을 ALB 호스트 이름으로 가리키는 DNS-only CNAME 레코드를 생성하세요.
+외부에서 공개 접속하려면 plan 전에 `TF_VAR_argocd_public_ingress=true`를 설정하세요. ALB는 EKS 리전에 발급된 `TF_VAR_domain_name`용 ACM 인증서를 사용하며, 인증서에 `TF_VAR_argocd_hostname`(미지정 시 `argocd.<TF_VAR_domain_name>`)이 포함되어야 합니다. Ingress에 주소가 할당되면 Cloudflare에서 Argo CD 호스트 이름을 ALB 호스트 이름으로 가리키는 DNS-only CNAME 레코드를 생성하세요.
 
 ```sh
 kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
@@ -74,9 +74,9 @@ rm "$plan_file"
 
 Terraform이 클러스터에 컨트롤러와 CRD를 설치하며, 컨트롤러는 `external-secrets` 네임스페이스에서 실행됩니다. 설치를 유지하려면 Terraform 실행 환경에 `TF_VAR_enable_external_secrets=true`를 유지하세요. 시크릿을 동기화하려면 `SecretStore` 또는 `ClusterSecretStore`를 구성해 원본 시크릿 접근 권한을 부여한 뒤 `ExternalSecret` 리소스를 생성하면 됩니다.
 
-#### GHCR Private 이미지 Pull 자동 구성 (GitHub App)
+#### GHCR Private 이미지 Pull 구성 (GitHub App + Argo CD GitOps)
 
-`TF_VAR_enable_external_secrets=true`와 함께 아래 GitHub App 환경 변수 3개가 모두 설정되어 있으면, Terraform이 `external-secrets` 네임스페이스에 쓰기 전용(`data_wo`)으로 Private Key Secret을 생성하고 ESO의 `ClusterGenerator`(`GithubAccessToken`)와 `ClusterExternalSecret`을 자동 구성합니다.
+`TF_VAR_enable_external_secrets=true`와 함께 아래 GitHub App 환경 변수 3개가 모두 설정되어 있으면, Terraform은 `external-secrets` 네임스페이스에 쓰기 전용(`data_wo`)으로 `github-app-pem` Secret(`app-id`, `install-id`, `private-key`)까지만 생성합니다. 실제 ESO 리소스(`GithubAccessToken`, `ClusterSecretStore`, `ClusterExternalSecret`)는 [k8s/infra/ghcr-pull-secret](k8s/infra/ghcr-pull-secret) 매니페스트로 관리되며 Argo CD가 동기화합니다.
 
 ```sh
 export TF_VAR_enable_external_secrets=true
@@ -85,17 +85,51 @@ export TF_VAR_ghcr_github_app_install_id="98765432"
 export TF_VAR_ghcr_github_app_private_key_path="~/.ssh/github-app.private-key.pem"
 ```
 
-- 30분마다 1시간 만료 토큰(`ghs_...`)을 자동 재발급해 시스템 네임스페이스(`kube-system`, `kube-public`, `kube-node-lease`, `argocd`, `external-secrets`)를 제외한 모든 네임스페이스에 `github-image-pull` Secret을 동기화합니다.
+- `external-secrets` 네임스페이스에서 30분마다 1시간 만료 토큰(`ghs_...`)을 자동 재발급하고, 최소 권한 `ClusterSecretStore`(`ghcr-pull-secret`)를 통해 시스템 네임스페이스(`kube-system`, `kube-public`, `kube-node-lease`, `argocd`, `external-secrets`)를 제외한 모든 네임스페이스에 `github-image-pull` Secret을 동기화합니다.
 - 앱 매니페스트에서는 별도 네임스페이스 라벨이나 `ExternalSecret` 없이 Pod/Deployment 또는 ServiceAccount에 `imagePullSecrets: [{ name: github-image-pull }]`만 지정하면 됩니다.
 - Private Key 파일을 교체할 때는 `TF_VAR_ghcr_github_app_key_revision` 값을 올려 다시 적용하세요.
 
-### EKS Auto Mode 워크로드 풀 사용
+별도의 Secret 이름이 필요해 앱 매니페스트에서 직접 `ExternalSecret`을 생성하고 싶다면, 클러스터 전역의 `ClusterSecretStore`(`ghcr-pull-secret`)를 아래처럼 참조할 수 있습니다. (자동 동기화되는 `github-image-pull`과 이름이 겹치지 않도록 다른 이름을 사용하세요.)
 
-EKS Auto Mode가 활성화되면 `WINC-eks`용 kubeconfig 컨텍스트로 매니페스트를 적용합니다. `winc-apps` 풀은 온디맨드(On-Demand) 용량을, `winc-spot` 풀은 스팟(Spot) 용량을 사용합니다. 두 풀 모두 기본 `general-purpose` 풀이 제공하는 `default` NodeClass를 사용합니다.
+```yaml
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: my-app-ghcr-pull
+  namespace: my-app
+spec:
+  refreshInterval: "5m"
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: ghcr-pull-secret
+  target:
+    name: my-app-ghcr-pull
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: "{{ .dockerconfigjson }}"
+  data:
+    - secretKey: dockerconfigjson
+      remoteRef:
+        key: ghcr-pull-secret-source
+        property: .dockerconfigjson
+```
+
+### Argo CD로 인프라 매니페스트 동기화 (App-of-Apps)
+
+Argo CD와 External Secrets Operator 설치가 완료되면 루트 `Application`([k8s/argocd/infra-root-app.yaml](k8s/argocd/infra-root-app.yaml))을 한 번만 적용합니다. 이후 [k8s/infra/apps](k8s/infra/apps) 아래의 인프라 애플리케이션(`karpenter-nodepools`, `ghcr-pull-secret`)을 Argo CD가 자동으로 동기화합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
-kubectl --context winc-h-app apply -k k8s/common/karpenter/base
+kubectl --context winc-h-app apply -f k8s/argocd/infra-root-app.yaml
+```
+
+### EKS Auto Mode 워크로드 풀 사용
+
+위 App-of-Apps 동기화(또는 `kubectl --context winc-h-app apply -k k8s/common/karpenter/base`)를 통해 `winc-apps`(온디맨드)와 `winc-spot`(스팟) NodePool이 생성됩니다. 두 풀 모두 기본 `general-purpose` 풀이 제공하는 `default` NodeClass를 사용합니다.
+
+```sh
 kubectl --context winc-h-app get nodepool winc-apps winc-spot
 ```
 
@@ -136,9 +170,10 @@ tolerations:
 | `AUTHENTIK_TOKEN` | Authentik API 토큰 | | `terraform-authentik` 사용 시 | |
 | `TF_VAR_argocd_admin_usernames` | Argo CD 관리자 권한을 부여할 Authentik 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
 | `TF_VAR_argocd_viewer_usernames` | Argo CD 읽기 전용 권한을 부여할 Authentik 사용자 목록 | `[]` | 아니요 | |
-| `TF_VAR_argocd_url` | Authentik OIDC 콜백 등록용 Argo CD 기본 URL | `https://argocd.hinco.dev` | 아니요 | |
+| `TF_VAR_argocd_url` | Authentik OIDC 콜백 등록용 Argo CD 기본 URL | | `terraform-authentik` 사용 시 | 예: `https://argocd.example.com` |
 | `TF_VAR_aws_iam_identity_center_acs_url` | AWS IAM Identity Center SAML ACS URL | | `terraform-authentik` 사용 시 | |
 | `TF_VAR_aws_iam_identity_center_audience` | AWS IAM Identity Center SAML Audience URL | | `terraform-authentik` 사용 시 | |
 | `TF_VAR_aws_iam_identity_center_usernames` | AWS IAM Identity Center 접근 권한을 부여할 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
+| `TF_VAR_dsm_url` | Synology DSM 기본 URL | | `terraform-authentik` 사용 시 | 예: `https://dsm.example.com` |
+| `TF_VAR_dsm_slug` | Synology DSM Authentik 슬러그 및 OAuth 클라이언트 ID | `dsm` | 아니요 | |
 | `TF_VAR_dsm_usernames` | Synology DSM 접근 권한을 부여할 사용자 목록 | | `terraform-authentik` 사용 시 | 1명 이상 필요 |
-| `TF_VAR_dsm_url` | Synology DSM 기본 URL | `https://dsm.hinco.dev` | 아니요 | |

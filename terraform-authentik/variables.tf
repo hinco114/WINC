@@ -1,7 +1,6 @@
 variable "argocd_url" {
   description = "경로를 제외한 Argo CD의 HTTPS 기본 URL입니다."
   type        = string
-  default     = "https://argocd.hinco.dev"
   nullable    = false
 
   validation {
@@ -113,7 +112,7 @@ variable "aws_iam_identity_center_usernames" {
 variable "dsm_slug" {
   description = "Synology DSM Authentik 애플리케이션의 슬러그 및 OAuth 클라이언트 ID입니다."
   type        = string
-  default     = "hinco-dsm"
+  default     = "dsm"
   nullable    = false
 
   validation {
@@ -125,7 +124,6 @@ variable "dsm_slug" {
 variable "dsm_url" {
   description = "경로를 제외한 Synology DSM의 HTTPS 기본 URL입니다."
   type        = string
-  default     = "https://dsm.hinco.dev"
   nullable    = false
 
   validation {

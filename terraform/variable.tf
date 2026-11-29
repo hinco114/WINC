@@ -113,13 +113,12 @@ variable "argocd_public_ingress" {
 }
 
 variable "argocd_hostname" {
-  description = "Argo CD 공개 Ingress에 사용하는 ACM 인증서가 적용되는 DNS 호스트 이름입니다."
+  description = "Argo CD 공개 Ingress에 사용하는 DNS 호스트 이름입니다. 비워 두면 argocd.<domain_name>을 사용합니다."
   type        = string
-  default     = "argocd.hinco.dev"
-  nullable    = false
+  default     = null
 
   validation {
-    condition     = length(var.argocd_hostname) <= 253 && can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.argocd_hostname))
+    condition     = var.argocd_hostname == null || (length(var.argocd_hostname) <= 253 && can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.argocd_hostname)))
     error_message = "argocd_hostname에는 스킴, 포트, 경로를 제외한 소문자 DNS 호스트 이름을 입력하세요."
   }
 }

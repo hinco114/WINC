@@ -84,7 +84,7 @@ module "argocd" {
 
   values_path = "${path.module}/configs/argocd-values.yaml"
   public_ingress = var.argocd_public_ingress ? {
-    hostname        = var.argocd_hostname
+    hostname        = coalesce(var.argocd_hostname, "argocd.${var.domain_name}")
     certificate_arn = data.aws_acm_certificate.argocd[0].arn
     subnet_ids      = module.vpc.public_subnets
   } : null

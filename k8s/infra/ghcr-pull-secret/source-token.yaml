@@ -1,0 +1,110 @@
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GithubAccessToken
+metadata:
+  name: ghcr-token-generator
+  namespace: external-secrets
+  labels:
+    app.kubernetes.io/part-of: external-secrets
+spec:
+  appIDRef:
+    name: github-app-pem
+    key: app-id
+  installIDRef:
+    name: github-app-pem
+    key: install-id
+  auth:
+    privateKey:
+      secretRef:
+        name: github-app-pem
+        key: private-key
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull-secret-source
+  namespace: external-secrets
+  labels:
+    app.kubernetes.io/part-of: external-secrets
+spec:
+  refreshInterval: 30m
+  target:
+    name: ghcr-pull-secret-source
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: |
+          {
+            "auths": {
+              "ghcr.io": {
+                "username": "x-access-token",
+                "password": "{{ .token }}",
+                "auth": "{{ printf "x-access-token:%s" .token | b64enc }}"
+              }
+            }
+          }
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GithubAccessToken
+          name: ghcr-token-generator
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ghcr-secret-reader
+  namespace: external-secrets
+  labels:
+    app.kubernetes.io/part-of: external-secrets
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ghcr-secret-reader
+  namespace: external-secrets
+  labels:
+    app.kubernetes.io/part-of: external-secrets
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - ghcr-pull-secret-source
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ghcr-secret-reader
+  namespace: external-secrets
+  labels:
+    app.kubernetes.io/part-of: external-secrets
+subjects:
+  - kind: ServiceAccount
+    name: ghcr-secret-reader
+    namespace: external-secrets
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ghcr-secret-reader
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: ghcr-pull-secret
+  labels:
+    app.kubernetes.io/part-of: external-secrets
+spec:
+  provider:
+    kubernetes:
+      remoteNamespace: external-secrets
+      server:
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          namespace: external-secrets
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: ghcr-secret-reader
+          namespace: external-secrets

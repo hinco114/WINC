@@ -1,5 +1,0 @@
-apiVersion: v2
-name: ghcr-pull-secret
-description: External Secrets Operator ClusterGenerator and ClusterExternalSecret for GHCR private image pulls
-type: application
-version: 0.1.0

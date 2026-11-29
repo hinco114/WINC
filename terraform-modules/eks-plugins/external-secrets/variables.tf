@@ -6,12 +6,11 @@ variable "external_secrets_version" {
 }
 
 variable "ghcr_pull_secret" {
-  description = "GitHub App으로 GHCR 이미지 풀 시크릿을 자동 발급·동기화하기 위한 설정입니다."
+  description = "GitHub App 자격 증명을 external-secrets 네임스페이스에 쓰기 전용 Secret으로 주입하기 위한 설정입니다."
   type = object({
     app_id       = string
     install_id   = string
     key_revision = optional(number, 1)
-    secret_name  = optional(string, "github-image-pull")
   })
   default = null
 
