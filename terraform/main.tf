@@ -73,18 +73,33 @@ module "eks-cluster" {
   endpoint_public_access_cidrs = [local.my_ip_cidr]
 }
 
-# module "argocd" {
-#   source = "../terraform-modules/eks-plugins/argocd"
-#   depends_on = [ module.eks-cluster ]
+module "argocd" {
+  count  = var.enable_argocd ? 1 : 0
+  source = "../terraform-modules/eks-plugins/argocd"
 
-#   argocd-config-path = "./configs/argocd-values.yaml"
-#   argocd_version = "9.4.1"
+  providers = {
+    helm       = helm.eks
+    kubernetes = kubernetes.eks
+  }
 
-#   privateGithubClientId = var.privateGithubClientId
-#   privateGithubClientSecret = var.privateGithubClientSecret
-#   orgGithubClientId = var.orgGithubClientId
-#   orgGithubClientSecret = var.orgGithubClientSecret
-# }
+  values_path = "${path.module}/configs/argocd-values.yaml"
+  public_ingress = var.argocd_public_ingress ? {
+    hostname        = var.argocd_hostname
+    certificate_arn = data.aws_acm_certificate.argocd[0].arn
+    subnet_ids      = module.vpc.public_subnets
+  } : null
+
+  github_sso_enabled    = var.argocd_github_sso
+  github_org            = var.argocd_github_org
+  github_admin_user_id  = var.argocd_github_admin_user_id
+  github_oauth_revision = var.argocd_github_oauth_revision
+  github_oauth = var.argocd_github_sso ? {
+    private_client_id     = var.privateGithubClientId
+    private_client_secret = var.privateGithubClientSecret
+    org_client_id         = var.orgGithubClientId
+    org_client_secret     = var.orgGithubClientSecret
+  } : null
+}
 
 module "external_secrets" {
   count  = var.enable_external_secrets ? 1 : 0

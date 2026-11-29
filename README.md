@@ -20,13 +20,43 @@ I'll do my best to make it easy to use using Terraform, GitOps, Environment Vari
 
 ## Requirements
 
-1. terraform - 1.9.8
+1. terraform - 1.11 or later
 2. eksctl - 0.194.0
 3. kubectl 1.30.2
 
 ## How to use?
 
 1. Set `.env` file using `.env.example` file. Recommanded to use `direnv`.
+
+### Install Argo CD on EKS
+
+Apply the base Terraform stack first and wait for `WINC-eks` to become active. Then plan and apply the Argo CD add-on with the same AWS profile and access to the EKS API.
+
+```sh
+export AWS_PROFILE=h-app
+export TF_VAR_enable_argocd=true
+plan_file=$(mktemp)
+terraform -chdir=terraform init
+terraform -chdir=terraform plan -out="$plan_file"
+terraform -chdir=terraform apply "$plan_file"
+rm "$plan_file"
+```
+
+Keep the enable and configuration variables in your Terraform environment while you want Argo CD installed. The default install uses a ClusterIP service and Argo CD's local `admin` account. Open `https://localhost:8080` after starting the port forward. Use the kubeconfig context for `WINC-eks`.
+
+```sh
+aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
+kubectl --context winc-h-app -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+kubectl --context winc-h-app -n argocd port-forward svc/argocd-server 8080:443
+```
+
+For public access, set `TF_VAR_argocd_public_ingress=true` before planning. The ALB uses an issued ACM certificate for `TF_VAR_domain_name` in the EKS region. Its names must cover `TF_VAR_argocd_hostname`, which defaults to `argocd.hinco.dev`. After the Ingress gets an address, create a DNS-only Cloudflare CNAME from the Argo CD hostname to the ALB hostname.
+
+```sh
+kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+```
+
+For GitHub login, register the Argo CD URL followed by `/api/dex/callback` as the callback on each OAuth app. Set `TF_VAR_argocd_github_sso=true` and provide `TF_VAR_privateGithubClientId` and `TF_VAR_privateGithubClientSecret` through the local environment. To add the organization connector, also set `TF_VAR_argocd_github_org`, `TF_VAR_orgGithubClientId`, and `TF_VAR_orgGithubClientSecret`. SSO disables the local admin account and grants `role:admin` to the numeric GitHub ID in `TF_VAR_argocd_github_admin_user_id`, which defaults to the existing `hinco114` account. Keep the OAuth variables available for both plan and apply. Increase `TF_VAR_argocd_github_oauth_revision` when rotating credentials or adding or removing the organization connector.
 
 ### Install External Secrets Operator on EKS
 

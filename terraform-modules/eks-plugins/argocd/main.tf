@@ -1,29 +1,56 @@
-resource "kubernetes_secret" "github-secret" {
+terraform {
+  required_providers {
+    helm = {
+      source = "hashicorp/helm"
+    }
+    kubernetes = {
+      source = "hashicorp/kubernetes"
+    }
+  }
+}
+
+resource "kubernetes_namespace_v1" "argocd" {
+  metadata {
+    name = "argocd"
+  }
+}
+
+resource "kubernetes_secret_v1" "github" {
+  count = var.github_sso_enabled ? 1 : 0
+
   metadata {
     name      = "github-secret"
-    namespace = "argocd"
-  }
-
-  data = {
-    privateGithubClientId=var.privateGithubClientId
-    privateGithubClientSecret=var.privateGithubClientSecret
-    orgGithubClientId=var.orgGithubClientId
-    orgGithubClientSecret=var.orgGithubClientSecret
+    namespace = kubernetes_namespace_v1.argocd.metadata[0].name
+    labels = {
+      "app.kubernetes.io/part-of" = "argocd"
+    }
   }
 
   type = "Opaque"
+  data_wo = merge({
+    privateGithubClientId     = var.github_oauth.private_client_id
+    privateGithubClientSecret = var.github_oauth.private_client_secret
+    }, local.github_org_enabled ? {
+    orgGithubClientId     = var.github_oauth.org_client_id
+    orgGithubClientSecret = var.github_oauth.org_client_secret
+  } : {})
+  data_wo_revision = var.github_oauth_revision
 }
 
 resource "helm_release" "argocd" {
-  depends_on       = [kubernetes_secret.github-secret]
-  name             = "argocd"
-  repository       = "https://argoproj.github.io/argo-helm"
-  chart            = "argo-cd"
-  namespace        = "argocd"
-  create_namespace = true
-  version          = var.argocd_version
+  name       = "argocd"
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argo-cd"
+  version    = var.argocd_version
+  namespace  = kubernetes_namespace_v1.argocd.metadata[0].name
+  atomic     = true
+  wait       = true
+  timeout    = 600
 
   values = [
-    file(var.argocd-config-path)
+    file(var.values_path),
+    yamlencode(local.chart_values),
   ]
+
+  depends_on = [kubernetes_secret_v1.github]
 }

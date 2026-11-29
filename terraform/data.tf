@@ -29,3 +29,11 @@ locals {
 data "local_file" "id_rsa_pub" {
   filename = pathexpand("~/.ssh/id_rsa.pub")
 }
+
+data "aws_acm_certificate" "argocd" {
+  count = var.enable_argocd && var.argocd_public_ingress ? 1 : 0
+
+  domain      = var.domain_name
+  statuses    = ["ISSUED"]
+  most_recent = true
+}
