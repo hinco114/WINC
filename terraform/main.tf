@@ -112,7 +112,6 @@ module "external_secrets" {
   source = "../terraform-modules/eks-plugins/external-secrets"
 
   providers = {
-    helm       = helm.eks
     kubernetes = kubernetes.eks
   }
 

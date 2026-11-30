@@ -1,10 +1,3 @@
-variable "external_secrets_version" {
-  description = "External Secrets Operator Helm 차트 버전입니다."
-  type        = string
-  default     = "2.15.0"
-  nullable    = false
-}
-
 variable "ghcr_pull_secret" {
   description = "GitHub App 자격 증명을 external-secrets 네임스페이스에 쓰기 전용 Secret으로 주입하기 위한 설정입니다."
   type = object({

@@ -39,7 +39,7 @@ variable "tailscale_authkey_parameter_name" {
 }
 
 variable "enable_external_secrets" {
-  description = "EKS 클러스터가 준비된 뒤 External Secrets Operator를 설치할지 여부입니다."
+  description = "EKS 클러스터가 준비된 뒤 external-secrets 네임스페이스와 GHCR GitHub App 쓰기 전용 시크릿을 구성할지 여부입니다. ESO 컨트롤러 설치는 Argo CD가 담당합니다."
   type        = bool
   default     = false
   nullable    = false

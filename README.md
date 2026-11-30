@@ -58,31 +58,22 @@ kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.
 
 Authentik을 통한 직접 OIDC 로그인을 사용하려면 [별도의 Authentik Terraform 루트](terraform/terraform-authentik/README.md)로 애플리케이션과 접근 그룹을 먼저 생성하세요.
 
-### EKS에 External Secrets Operator 설치
+### External Secrets Operator 및 GHCR Private 이미지 Pull 구성
 
-먼저 기본 Terraform 스택을 적용하고 EKS 클러스터가 활성화될 때까지 기다립니다. 그다음 동일한 AWS 프로파일과 EKS API에 접근할 수 있는 네트워크 환경에서 External Secrets Operator를 활성화합니다.
+External Secrets Operator(ESO) 컨트롤러와 CRD는 Argo CD([k8s/infra/apps/external-secrets.yaml](k8s/infra/apps/external-secrets.yaml))가 자동으로 설치·관리합니다.
+
+Terraform에서는 `TF_VAR_enable_external_secrets=true`와 아래 GitHub App 환경 변수 3개가 설정되어 있을 때 `external-secrets` 네임스페이스에 쓰기 전용(`data_wo`)으로 `github-app-pem` Secret(`app-id`, `install-id`, `private-key`)까지만 주입합니다. 실제 ESO 리소스(`GithubAccessToken`, `ClusterSecretStore`, `ClusterExternalSecret`)는 [k8s/infra/ghcr-pull-secret](k8s/infra/ghcr-pull-secret) 매니페스트로 관리되며 Argo CD가 동기화합니다.
 
 ```sh
 export AWS_PROFILE=h-app
 export TF_VAR_enable_external_secrets=true
-plan_file=$(mktemp)
-terraform -chdir=terraform init
-terraform -chdir=terraform plan -out="$plan_file"
-terraform -chdir=terraform apply "$plan_file"
-rm "$plan_file"
-```
-
-Terraform이 클러스터에 컨트롤러와 CRD를 설치하며, 컨트롤러는 `external-secrets` 네임스페이스에서 실행됩니다. 설치를 유지하려면 Terraform 실행 환경에 `TF_VAR_enable_external_secrets=true`를 유지하세요. 시크릿을 동기화하려면 `SecretStore` 또는 `ClusterSecretStore`를 구성해 원본 시크릿 접근 권한을 부여한 뒤 `ExternalSecret` 리소스를 생성하면 됩니다.
-
-#### GHCR Private 이미지 Pull 구성 (GitHub App + Argo CD GitOps)
-
-`TF_VAR_enable_external_secrets=true`와 함께 아래 GitHub App 환경 변수 3개가 모두 설정되어 있으면, Terraform은 `external-secrets` 네임스페이스에 쓰기 전용(`data_wo`)으로 `github-app-pem` Secret(`app-id`, `install-id`, `private-key`)까지만 생성합니다. 실제 ESO 리소스(`GithubAccessToken`, `ClusterSecretStore`, `ClusterExternalSecret`)는 [k8s/infra/ghcr-pull-secret](k8s/infra/ghcr-pull-secret) 매니페스트로 관리되며 Argo CD가 동기화합니다.
-
-```sh
-export TF_VAR_enable_external_secrets=true
 export TF_VAR_ghcr_github_app_id="123456"
 export TF_VAR_ghcr_github_app_install_id="98765432"
 export TF_VAR_ghcr_github_app_private_key_path="~/.ssh/github-app.private-key.pem"
+plan_file=$(mktemp)
+terraform -chdir=terraform plan -out="$plan_file"
+terraform -chdir=terraform apply "$plan_file"
+rm "$plan_file"
 ```
 
 - `external-secrets` 네임스페이스에서 30분마다 1시간 만료 토큰(`ghs_...`)을 자동 재발급하고, 최소 권한 `ClusterSecretStore`(`ghcr-pull-secret`)를 통해 시스템 네임스페이스(`kube-system`, `kube-public`, `kube-node-lease`, `argocd`, `external-secrets`)를 제외한 모든 네임스페이스에 `github-image-pull` Secret을 동기화합니다.
@@ -156,7 +147,7 @@ spec:
 
 ### Argo CD로 인프라 매니페스트 동기화 (App-of-Apps)
 
-`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`karpenter-nodepools`, `ghcr-pull-secret`)을 자동으로 동기화합니다.
+`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app

@@ -1,8 +1,5 @@
 terraform {
   required_providers {
-    helm = {
-      source = "hashicorp/helm"
-    }
     kubernetes = {
       source = "hashicorp/kubernetes"
     }
@@ -17,19 +14,6 @@ resource "kubernetes_namespace_v1" "external_secrets" {
   metadata {
     name = "external-secrets"
   }
-}
-
-resource "helm_release" "external_secrets" {
-  name       = "external-secrets"
-  repository = "https://charts.external-secrets.io"
-  chart      = "external-secrets"
-  version    = var.external_secrets_version
-  namespace  = kubernetes_namespace_v1.external_secrets.metadata[0].name
-  atomic     = true
-  wait       = true
-  timeout    = 600
-
-  values = [yamlencode({ installCRDs = true })]
 }
 
 resource "kubernetes_secret_v1" "ghcr_github_app" {
