@@ -56,7 +56,7 @@ kubectl --context winc-h-app -n argocd port-forward svc/argocd-server 8080:443
 kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
 ```
 
-Authentik을 통한 직접 OIDC 로그인을 사용하려면 [별도의 Authentik Terraform 루트](terraform-authentik/README.md)로 애플리케이션과 접근 그룹을 먼저 생성하세요.
+Authentik을 통한 직접 OIDC 로그인을 사용하려면 [별도의 Authentik Terraform 루트](terraform/terraform-authentik/README.md)로 애플리케이션과 접근 그룹을 먼저 생성하세요.
 
 ### EKS에 External Secrets Operator 설치
 
@@ -86,8 +86,46 @@ export TF_VAR_ghcr_github_app_private_key_path="~/.ssh/github-app.private-key.pe
 ```
 
 - `external-secrets` 네임스페이스에서 30분마다 1시간 만료 토큰(`ghs_...`)을 자동 재발급하고, 최소 권한 `ClusterSecretStore`(`ghcr-pull-secret`)를 통해 시스템 네임스페이스(`kube-system`, `kube-public`, `kube-node-lease`, `argocd`, `external-secrets`)를 제외한 모든 네임스페이스에 `github-image-pull` Secret을 동기화합니다.
-- 앱 매니페스트에서는 별도 네임스페이스 라벨이나 `ExternalSecret` 없이 Pod/Deployment 또는 ServiceAccount에 `imagePullSecrets: [{ name: github-image-pull }]`만 지정하면 됩니다.
 - Private Key 파일을 교체할 때는 `TF_VAR_ghcr_github_app_key_revision` 값을 올려 다시 적용하세요.
+- pull하려는 GHCR Private 컨테이너 패키지가 GitHub App이 설치된 Repository에 연결(Linked)되어 있어야 권한이 허용됩니다.
+
+##### 앱에서 `github-image-pull` Secret 사용하기
+
+자동 동기화된 `github-image-pull` Secret은 노드의 `kubelet`이 이미지를 pull할 때 사용합니다. 아래 두 방식 중 하나를 선택해 연결하세요.
+
+1. **Deployment / Pod 스펙에 직접 지정** *(권장)*
+
+```yaml
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: github-image-pull
+      containers:
+        - name: app
+          image: ghcr.io/<owner>/<repo>:<tag>
+```
+
+2. **ServiceAccount에 연결** *(해당 SA를 쓰는 모든 Pod에 Kubernetes가 자동 주입)*
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: my-app-sa
+  namespace: my-app
+imagePullSecrets:
+  - name: github-image-pull
+```
+
+특정 네임스페이스의 `default` ServiceAccount에 한 번만 붙여 두려면 아래 명령을 실행합니다.
+
+```sh
+kubectl --context winc-h-app -n <네임스페이스> patch serviceaccount default \
+  -p '{"imagePullSecrets": [{"name": "github-image-pull"}]}'
+```
+
+##### 앱 매니페스트에서 직접 `ExternalSecret` 생성하기
 
 별도의 Secret 이름이 필요해 앱 매니페스트에서 직접 `ExternalSecret`을 생성하고 싶다면, 클러스터 전역의 `ClusterSecretStore`(`ghcr-pull-secret`)를 아래처럼 참조할 수 있습니다. (자동 동기화되는 `github-image-pull`과 이름이 겹치지 않도록 다른 이름을 사용하세요.)
 
