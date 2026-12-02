@@ -1,6 +1,13 @@
 terraform {
   required_version = ">= 1.11.0"
 
+  backend "s3" {
+    key          = "winc/infra/terraform.tfstate"
+    region       = "ap-northeast-2"
+    encrypt      = true
+    use_lockfile = true
+  }
+
   required_providers {
     helm = {
       source  = "hashicorp/helm"

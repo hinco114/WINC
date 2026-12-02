@@ -27,6 +27,13 @@ WINC는 개인 테스트와 학습을 위한 DevOps 환경을 구성하기 위�
 
 1. `.env.example` 파일을 참고해 로컬 환경 변수 파일(`.envrc` 등)을 설정합니다. `direnv` 사용을 권장합니다.
 2. AWS 인증은 `AWS_PROFILE`을 사용합니다.
+3. Terraform 원격 state(S3)를 사용하려면 `terraform/backend.hcl.example`을 복사해 `terraform/backend.hcl`을 만들고 state 버킷 이름을 입력합니다.
+
+```sh
+cp terraform/backend.hcl.example terraform/backend.hcl
+export AWS_PROFILE=h-app
+terraform -chdir=terraform init -backend-config=backend.hcl
+```
 
 ### EKS에 Argo CD 설치
 
@@ -36,7 +43,7 @@ WINC는 개인 테스트와 학습을 위한 DevOps 환경을 구성하기 위�
 export AWS_PROFILE=h-app
 export TF_VAR_enable_argocd=true
 plan_file=$(mktemp)
-terraform -chdir=terraform init
+terraform -chdir=terraform init -backend-config=backend.hcl
 terraform -chdir=terraform plan -out="$plan_file"
 terraform -chdir=terraform apply "$plan_file"
 rm "$plan_file"

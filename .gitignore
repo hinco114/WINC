@@ -10,6 +10,8 @@
 .terraform.lock*
 .terraform
 terraform.tfstate*
+backend.hcl
+*.backend.hcl
 
 # mac
 .DS_Store
