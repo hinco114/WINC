@@ -124,6 +124,19 @@ module "external_secrets" {
   ghcr_github_app_private_key = var.enable_external_secrets && local.ghcr_pull_secret_enabled ? file(pathexpand(trimspace(var.ghcr_github_app_private_key_path))) : null
 }
 
+module "external_dns" {
+  count  = var.enable_external_dns ? 1 : 0
+  source = "../terraform-modules/eks-plugins/external-dns"
+
+  providers = {
+    kubernetes = kubernetes.eks
+  }
+
+  domain_name          = var.domain_name
+  cloudflare_api_token = var.cloudflare_api_token
+  secret_revision      = var.external_dns_secret_revision
+}
+
 module "acm" {
   source = "../terraform-modules/acm"
 

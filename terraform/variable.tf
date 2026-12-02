@@ -98,6 +98,25 @@ variable "ghcr_github_app_key_revision" {
   }
 }
 
+variable "enable_external_dns" {
+  description = "EKS 클러스터가 준비된 뒤 external-dns 네임스페이스와 Cloudflare 쓰기 전용 시크릿을 구성할지 여부입니다. 컨트롤러 설치는 Argo CD가 담당합니다."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "external_dns_secret_revision" {
+  description = "ExternalDNS용 Cloudflare 시크릿을 교체할 때 올리는 쓰기 전용 리비전 번호입니다."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = var.external_dns_secret_revision >= 1 && floor(var.external_dns_secret_revision) == var.external_dns_secret_revision
+    error_message = "external_dns_secret_revision에는 양의 정수를 입력하세요."
+  }
+}
+
 variable "enable_argocd" {
   description = "EKS 클러스터가 준비된 뒤 Argo CD를 설치할지 여부입니다."
   type        = bool

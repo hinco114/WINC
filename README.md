@@ -57,7 +57,7 @@ kubectl --context winc-h-app -n argocd get secret argocd-initial-admin-secret -o
 kubectl --context winc-h-app -n argocd port-forward svc/argocd-server 8080:443
 ```
 
-외부에서 공개 접속하려면 plan 전에 `TF_VAR_argocd_public_ingress=true`를 설정하세요. ALB는 EKS 리전에 발급된 `TF_VAR_domain_name`용 ACM 인증서를 사용하며, 인증서에 `TF_VAR_argocd_hostname`(미지정 시 `argocd.<TF_VAR_domain_name>`)이 포함되어야 합니다. Ingress에 주소가 할당되면 Cloudflare에서 Argo CD 호스트 이름을 ALB 호스트 이름으로 가리키는 DNS-only CNAME 레코드를 생성하세요.
+외부에서 공개 접속하려면 plan 전에 `TF_VAR_argocd_public_ingress=true`를 설정하세요. ALB는 EKS 리전에 발급된 `TF_VAR_domain_name`용 ACM 인증서를 사용하며, 인증서에 `TF_VAR_argocd_hostname`(미지정 시 `argocd.<TF_VAR_domain_name>`)이 포함되어야 합니다. ExternalDNS를 활성화(`TF_VAR_enable_external_dns=true`)해 두면 Ingress에 할당된 ALB 호스트 이름으로 Cloudflare DNS-only CNAME이 자동 생성·삭제됩니다. 수동으로 확인하려면 아래 명령을 실행하세요.
 
 ```sh
 kubectl --context winc-h-app -n argocd get ingress argocd-server -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
@@ -152,9 +152,17 @@ spec:
         property: .dockerconfigjson
 ```
 
+### ExternalDNS (Cloudflare) 구성
+
+ExternalDNS 컨트롤러는 Argo CD([k8s/infra/apps/external-dns.yaml](k8s/infra/apps/external-dns.yaml))가 자동으로 설치·관리합니다. Terraform에서는 `TF_VAR_enable_external_dns=true`일 때 `external-dns` 네임스페이스에 쓰기 전용(`data_wo`)으로 `external-dns-cloudflare` Secret(`api-token`, `domain-filter`)까지만 주입합니다.
+
+- `Ingress` 리소스의 `host`와 ALB 주소를 감지해 Cloudflare에 DNS-only CNAME을 자동 생성·갱신·삭제(`policy: sync`)합니다.
+- `txtOwnerId: winc-eks`, `txtPrefix: _externaldns.`로 소유권을 구분하므로 기존 수동 DNS 레코드는 건드리지 않습니다. *(기존에 같은 호스트명의 수동 레코드가 남아 있다면 최초 1회 삭제해야 ExternalDNS가 소유권을 가져갑니다.)*
+- Cloudflare API 토큰이나 도메인을 바꿀 때는 `TF_VAR_external_dns_secret_revision` 값을 올려 다시 적용하세요.
+
 ### Argo CD로 인프라 매니페스트 동기화 (App-of-Apps)
 
-`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
+`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `external-dns`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
@@ -199,7 +207,9 @@ tolerations:
 | `TF_VAR_subject_alternative_names` | ACM 인증서 SAN 목록 | `[]` | 아니요 | 예: `'["*.domain.com"]'` |
 | `TF_VAR_enable_argocd` | EKS에 Argo CD 설치 여부 | `false` | 아니요 | `true` / `false` |
 | `TF_VAR_argocd_public_ingress` | Argo CD 공개 ALB Ingress 활성화 여부 | `false` | 아니요 | `true` / `false` |
-| `TF_VAR_enable_external_secrets` | EKS에 External Secrets Operator 설치 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_enable_external_secrets` | EKS에 External Secrets 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_enable_external_dns` | EKS에 ExternalDNS Cloudflare 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_external_dns_secret_revision` | ExternalDNS Cloudflare 시크릿 교체 시 올리는 쓰기 전용 리비전 | `1` | 아니요 | 양의 정수 |
 | `TF_VAR_ghcr_github_app_id` | GHCR Pull용 GitHub App ID | | GHCR 자동 구성 시 | 숫자 형식 |
 | `TF_VAR_ghcr_github_app_install_id` | GHCR Pull용 GitHub App Installation ID | | GHCR 자동 구성 시 | 숫자 형식 |
 | `TF_VAR_ghcr_github_app_private_key_path` | GHCR Pull용 GitHub App Private Key(`.pem`) 파일 경로 | | GHCR 자동 구성 시 | `~/` 경로 지원 |
