@@ -6,7 +6,7 @@ locals {
   ingress_hostname   = local.alb_ingress_enabled ? var.public_ingress.hostname : (local.tunnel_ingress_enabled ? var.tunnel_ingress.hostname : "")
   ingress_class_name = local.alb_ingress_enabled ? var.public_ingress.ingress_class_name : (local.tunnel_ingress_enabled ? var.tunnel_ingress.ingress_class_name : "")
   ingress_annotations = local.tunnel_ingress_enabled ? {
-    "external-dns.alpha.kubernetes.io/cloudflare-proxied" = "true"
+    "external-dns.kubernetes.io/cloudflare-proxied" = "true"
   } : {}
 
   argocd_url    = local.ingress_enabled ? "https://${local.ingress_hostname}" : (var.external_hostname != null ? "https://${var.external_hostname}" : "https://localhost:8080")

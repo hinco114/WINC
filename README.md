@@ -166,7 +166,7 @@ ExternalDNS 컨트롤러는 Argo CD([k8s/infra/apps/external-dns.yaml](k8s/infra
 
 1. **Terraform (`cloudflare_tunnel` 모듈)**: Cloudflare Zero Trust에 Remotely-managed Tunnel(`WINC-eks`)을 생성하고, 기본(`TF_VAR_cloudflare_tunnel_wildcard_ingress=true`)으로 `*.<domain_name>` 트래픽을 클러스터 내부 Traefik(`ClusterIP`)으로 전달하도록 구성합니다. 또한 `cloudflared` 토큰 Secret과 `traefik/cloudflare-tunnel-endpoint` ConfigMap(`tunnel-cname`)을 주입합니다.
 2. **Argo CD App-of-Apps**: [k8s/infra/apps/cloudflared.yaml](k8s/infra/apps/cloudflared.yaml), [k8s/infra/apps/traefik.yaml](k8s/infra/apps/traefik.yaml), [k8s/infra/apps/external-dns.yaml](k8s/infra/apps/external-dns.yaml)을 자동 배포합니다.
-3. **자동 DNS 및 라우팅 흐름**: 앱에서 `ingressClassName: traefik` + `external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"` 어노테이션으로 `Ingress`를 만들면, Traefik이 `Ingress.status`에 Tunnel CNAME을 채우고 ExternalDNS가 Cloudflare에 Proxied CNAME을 자동 생성·삭제합니다. (Terraform 재실행 불필요)
+3. **자동 DNS 및 라우팅 흐름**: 앱에서 `ingressClassName: traefik` + `external-dns.kubernetes.io/cloudflare-proxied: "true"` 어노테이션으로 `Ingress`를 만들면, Traefik이 `Ingress.status`에 Tunnel CNAME을 채우고 ExternalDNS가 Cloudflare에 Proxied CNAME을 자동 생성·삭제합니다. (Terraform 재실행 불필요)
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -175,7 +175,7 @@ metadata:
   name: my-app
   namespace: default
   annotations:
-    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+    external-dns.kubernetes.io/cloudflare-proxied: "true"
 spec:
   ingressClassName: traefik
   rules:
