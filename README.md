@@ -160,9 +160,24 @@ ExternalDNS 컨트롤러는 Argo CD([k8s/infra/apps/external-dns.yaml](k8s/infra
 - `txtOwnerId: winc-eks`, `txtPrefix: _externaldns.`로 소유권을 구분하므로 기존 수동 DNS 레코드는 건드리지 않습니다. *(기존에 같은 호스트명의 수동 레코드가 남아 있다면 최초 1회 삭제해야 ExternalDNS가 소유권을 가져갑니다.)*
 - Cloudflare API 토큰이나 도메인을 바꿀 때는 `TF_VAR_external_dns_secret_revision` 값을 올려 다시 적용하세요.
 
+### Cloudflare Tunnel 구성 (ALB 대체 또는 병행)
+
+`TF_VAR_enable_cloudflare_tunnel=true`를 설정하면 Terraform이 Cloudflare Zero Trust에 Remotely-managed Tunnel(`WINC-eks`)과 라우팅 규칙, Proxied CNAME 레코드를 생성하고, `cloudflared` 네임스페이스에 `cloudflare-tunnel-token` Secret을 주입합니다. 실제 `cloudflared` 파드(2 replicas)는 Argo CD([k8s/infra/apps/cloudflared.yaml](k8s/infra/apps/cloudflared.yaml))가 자동으로 배포합니다.
+
+- **AWS ALB 없이 Argo CD 공개 노출**: `TF_VAR_argocd_public_ingress=false`, `TF_VAR_enable_cloudflare_tunnel=true`, `TF_VAR_cloudflare_tunnel_expose_argocd=true`로 설정하면 ALB 비용 없이 `https://argocd.<domain_name>`으로 Argo CD와 Authentik OIDC 로그인을 사용할 수 있습니다.
+- **추가 서비스 노출**: `TF_VAR_cloudflare_tunnel_ingress_rules`에 호스트명과 클러스터 내부 Service URL 목록을 넣으면 Tunnel 라우팅과 Cloudflare Proxied CNAME이 자동으로 생성됩니다.
+
+```sh
+export TF_VAR_enable_cloudflare_tunnel=true
+export TF_VAR_cloudflare_tunnel_expose_argocd=true
+export TF_VAR_cloudflare_tunnel_ingress_rules='[{"hostname":"app.example.com","service":"http://my-app.default.svc.cluster.local:80"}]'
+```
+
+*(참고: `TF_VAR_cloudflare_api_token`에 `Zone:Read`, `Zone:DNS:Edit`, `Account:Cloudflare One Connector: cloudflared:Edit` 권한이 필요합니다.)*
+
 ### Argo CD로 인프라 매니페스트 동기화 (App-of-Apps)
 
-`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `external-dns`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
+`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `external-dns`, `cloudflared`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
@@ -210,6 +225,9 @@ tolerations:
 | `TF_VAR_enable_external_secrets` | EKS에 External Secrets 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
 | `TF_VAR_enable_external_dns` | EKS에 ExternalDNS Cloudflare 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
 | `TF_VAR_external_dns_secret_revision` | ExternalDNS Cloudflare 시크릿 교체 시 올리는 쓰기 전용 리비전 | `1` | 아니요 | 양의 정수 |
+| `TF_VAR_enable_cloudflare_tunnel` | Cloudflare Tunnel·DNS·토큰 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_cloudflare_tunnel_expose_argocd` | Argo CD를 ALB 대신 Cloudflare Tunnel로 노출할지 여부 | `false` | 아니요 | `argocd_public_ingress`와 상호 배타 |
+| `TF_VAR_cloudflare_tunnel_ingress_rules` | Cloudflare Tunnel에 추가할 호스트명-서비스 라우팅 규칙 | `[]` | 아니요 | JSON 객체 배열 |
 | `TF_VAR_ghcr_github_app_id` | GHCR Pull용 GitHub App ID | | GHCR 자동 구성 시 | 숫자 형식 |
 | `TF_VAR_ghcr_github_app_install_id` | GHCR Pull용 GitHub App Installation ID | | GHCR 자동 구성 시 | 숫자 형식 |
 | `TF_VAR_ghcr_github_app_private_key_path` | GHCR Pull용 GitHub App Private Key(`.pem`) 파일 경로 | | GHCR 자동 구성 시 | `~/` 경로 지원 |

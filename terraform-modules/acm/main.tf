@@ -2,15 +2,10 @@ terraform {
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "5.0.0-rc1"
+      version = "~> 5.0"
     }
   }
 }
-
-provider "cloudflare" {
-  api_token = var.cloudflare_api_token
-}
-
 
 resource "aws_acm_certificate" "cert" {
   domain_name               = var.domain_name

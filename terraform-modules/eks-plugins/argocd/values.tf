@@ -1,7 +1,7 @@
 locals {
   ingress_class_name = "argocd-alb"
   ingress_enabled    = var.public_ingress != null
-  argocd_url         = local.ingress_enabled ? "https://${var.public_ingress.hostname}" : "https://localhost:8080"
+  argocd_url         = local.ingress_enabled ? "https://${var.public_ingress.hostname}" : (var.external_hostname != null ? "https://${var.external_hostname}" : "https://localhost:8080")
   oidc_enabled       = var.oidc != null
   disable_admin      = try(var.oidc.disable_local_admin, false)
 

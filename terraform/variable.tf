@@ -117,6 +117,37 @@ variable "external_dns_secret_revision" {
   }
 }
 
+variable "enable_cloudflare_tunnel" {
+  description = "EKS 클러스터가 준비된 뒤 Cloudflare Tunnel과 라우팅·DNS·토큰 시크릿을 구성할지 여부입니다. cloudflared 파드는 Argo CD가 배포합니다."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "cloudflare_tunnel_expose_argocd" {
+  description = "Cloudflare Tunnel을 통해 argocd.<domain_name>을 노출할지 여부입니다. argocd_public_ingress(ALB)와 동시에 켤 수 없습니다."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !(var.cloudflare_tunnel_expose_argocd && var.argocd_public_ingress)
+    error_message = "cloudflare_tunnel_expose_argocd와 argocd_public_ingress는 동시에 활성화할 수 없습니다."
+  }
+}
+
+variable "cloudflare_tunnel_ingress_rules" {
+  description = "Cloudflare Tunnel에 추가로 등록할 호스트명-서비스 라우팅 규칙 목록입니다."
+  type = list(object({
+    hostname      = string
+    service       = string
+    path          = optional(string)
+    no_tls_verify = optional(bool, false)
+  }))
+  default  = []
+  nullable = false
+}
+
 variable "enable_argocd" {
   description = "EKS 클러스터가 준비된 뒤 Argo CD를 설치할지 여부입니다."
   type        = bool

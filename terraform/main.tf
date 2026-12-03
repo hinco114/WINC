@@ -84,10 +84,11 @@ module "argocd" {
 
   values_path = "${path.module}/configs/argocd-values.yaml"
   public_ingress = var.argocd_public_ingress ? {
-    hostname        = coalesce(var.argocd_hostname, "argocd.${var.domain_name}")
+    hostname        = local.argocd_hostname
     certificate_arn = data.aws_acm_certificate.argocd[0].arn
     subnet_ids      = module.vpc.public_subnets
   } : null
+  external_hostname = !var.argocd_public_ingress && var.enable_cloudflare_tunnel && var.cloudflare_tunnel_expose_argocd ? local.argocd_hostname : null
 
   oidc               = var.argocd_oidc
   oidc_client_secret = var.argocd_oidc_client_secret
@@ -100,10 +101,21 @@ module "argocd" {
 }
 
 locals {
+  argocd_hostname = coalesce(var.argocd_hostname, "argocd.${var.domain_name}")
+
   ghcr_pull_secret_enabled = (
     try(trimspace(var.ghcr_github_app_id), "") != "" &&
     try(trimspace(var.ghcr_github_app_install_id), "") != "" &&
     try(trimspace(var.ghcr_github_app_private_key_path), "") != ""
+  )
+
+  cloudflare_tunnel_ingress_rules = concat(
+    var.cloudflare_tunnel_expose_argocd ? [{
+      hostname      = local.argocd_hostname
+      service       = "https://argocd-server.argocd.svc.cluster.local:443"
+      no_tls_verify = true
+    }] : [],
+    var.cloudflare_tunnel_ingress_rules,
   )
 }
 
@@ -137,11 +149,28 @@ module "external_dns" {
   secret_revision      = var.external_dns_secret_revision
 }
 
+module "cloudflare_tunnel" {
+  count  = var.enable_cloudflare_tunnel ? 1 : 0
+  source = "../terraform-modules/eks-plugins/cloudflare-tunnel"
+
+  providers = {
+    cloudflare = cloudflare
+    kubernetes = kubernetes.eks
+  }
+
+  cloudflare_zone_id = var.cloudflare_zone_id
+  tunnel_name        = "${var.tag_prefix}-eks"
+  ingress_rules      = local.cloudflare_tunnel_ingress_rules
+}
+
 module "acm" {
   source = "../terraform-modules/acm"
+
+  providers = {
+    cloudflare = cloudflare
+  }
 
   domain_name               = var.domain_name
   subject_alternative_names = var.subject_alternative_names
   cloudflare_zone_id        = var.cloudflare_zone_id
-  cloudflare_api_token      = var.cloudflare_api_token
 }

@@ -9,6 +9,10 @@ terraform {
   }
 
   required_providers {
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.0"
+    }
     helm = {
       source  = "hashicorp/helm"
       version = "~> 3.1"
@@ -41,6 +45,10 @@ provider "aws" {
   default_tags {
     tags = var.common_tags
   }
+}
+
+provider "cloudflare" {
+  api_token = var.cloudflare_api_token
 }
 
 provider "kubernetes" {

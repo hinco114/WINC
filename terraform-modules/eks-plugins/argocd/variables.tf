@@ -37,6 +37,12 @@ variable "public_ingress" {
   default = null
 }
 
+variable "external_hostname" {
+  description = "ALB 대신 Cloudflare Tunnel 등으로 Argo CD를 공개할 때 configs.cm.url에 설정할 외부 호스트 이름입니다."
+  type        = string
+  default     = null
+}
+
 variable "oidc" {
   description = "직접 OIDC 연동 설정과 Argo CD 접근 권한에 사용할 Authentik 그룹입니다."
   type = object({
