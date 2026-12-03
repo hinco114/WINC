@@ -236,6 +236,45 @@ tolerations:
 
 중단을 허용할 수 있는 워크로드는 `nodeSelector`와 `tolerations` 값에 모두 `winc-spot`을 지정하세요. `winc-spot`을 선택한 Pod는 스팟 용량이 없을 때 확보될 때까지 대기합니다.
 
+### 인프라 삭제 (Destroy) 절차
+
+EKS 클러스터를 바로 삭제하면 ExternalDNS가 관리하던 Cloudflare DNS 레코드(`CNAME`, `_externaldns.*` `TXT`)나 AWS ALB가 고아(orphan)로 남을 수 있고, `cloudflared` 커넥션이 열려 있는 상태에서는 Cloudflare Tunnel 삭제가 거부(`400 code 1022`)됩니다. 아래 순서로 정리하세요.
+
+> **주의**: [terraform/terraform-authentik](terraform/terraform-authentik)은 Authentik IdP 설정을 관리하는 별도 루트입니다. EKS 테스트 환경을 내릴 때는 **`terraform/` 루트만** 삭제하세요.
+
+1. **모든 `Ingress` 리소스 삭제 및 ExternalDNS·ALB 정리 확인**
+
+```sh
+kubectl --context winc-h-app delete ingress --all --all-namespaces
+# ExternalDNS 동기화(최대 1분) 후 DNS 레코드 DELETE 로그 확인
+kubectl --context winc-h-app -n external-dns logs -l app.kubernetes.io/name=external-dns --tail=20
+# 사용 중이던 AWS ALB가 모두 내려갔는지 확인
+aws elbv2 describe-load-balancers --profile h-app --region ap-northeast-2 --query 'length(LoadBalancers)' --output text
+```
+
+2. **`cloudflared` 커넥션 먼저 종료**
+
+```sh
+kubectl --context winc-h-app -n argocd patch application cloudflared --type=merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+kubectl --context winc-h-app -n cloudflared scale deployment/cloudflared --replicas=0
+kubectl --context winc-h-app -n cloudflared wait --for=delete pod -l app.kubernetes.io/name=cloudflared --timeout=60s
+```
+
+3. **Terraform Destroy 계획 확인 후 적용**
+
+```sh
+export AWS_PROFILE=h-app
+export TF_VAR_argocd_oidc="$(terraform -chdir=terraform/terraform-authentik output -json argocd_oidc)"
+export TF_VAR_argocd_oidc_client_secret="$(terraform -chdir=terraform/terraform-authentik output -raw argocd_client_secret)"
+
+plan_file=$(mktemp)
+terraform -chdir=terraform plan -destroy -out="$plan_file"
+terraform -chdir=terraform apply "$plan_file"
+rm "$plan_file"
+```
+
+*(참고: `cloudflared` 종료 직후 Cloudflare 엣지 커넥션 해제가 지연되어 `cloudflare_zero_trust_tunnel_cloudflared.this`만 남고 실패했다면, 1~2분 뒤 ACM 조회를 끄고 `TF_VAR_enable_shared_alb_ingress_class=false`로 `plan -destroy` → `apply`를 한 번 더 실행해 마무리하세요.)*
+
 ## 환경 변수
 
 `.env.example` 및 Terraform 실행 시 사용하는 주요 환경 변수입니다.
