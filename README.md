@@ -160,24 +160,52 @@ ExternalDNS 컨트롤러는 Argo CD([k8s/infra/apps/external-dns.yaml](k8s/infra
 - `txtOwnerId: winc-eks`, `txtPrefix: _externaldns.`로 소유권을 구분하므로 기존 수동 DNS 레코드는 건드리지 않습니다. *(기존에 같은 호스트명의 수동 레코드가 남아 있다면 최초 1회 삭제해야 ExternalDNS가 소유권을 가져갑니다.)*
 - Cloudflare API 토큰이나 도메인을 바꿀 때는 `TF_VAR_external_dns_secret_revision` 값을 올려 다시 적용하세요.
 
-### Cloudflare Tunnel 구성 (ALB 대체 또는 병행)
+### Cloudflare Tunnel + 내부 Traefik + ExternalDNS 구성 (ALB 비용 0원, GitOps 자동 노출)
 
-`TF_VAR_enable_cloudflare_tunnel=true`를 설정하면 Terraform이 Cloudflare Zero Trust에 Remotely-managed Tunnel(`WINC-eks`)과 라우팅 규칙, Proxied CNAME 레코드를 생성하고, `cloudflared` 네임스페이스에 `cloudflare-tunnel-token` Secret을 주입합니다. 실제 `cloudflared` 파드(2 replicas)는 Argo CD([k8s/infra/apps/cloudflared.yaml](k8s/infra/apps/cloudflared.yaml))가 자동으로 배포합니다.
+`TF_VAR_enable_cloudflare_tunnel=true`와 `TF_VAR_enable_external_dns=true`를 함께 활성화하면 AWS ALB 없이 표준 Kubernetes `Ingress` 리소스만으로 앱을 자동 공개할 수 있습니다.
 
-- **AWS ALB 없이 Argo CD 공개 노출**: `TF_VAR_argocd_public_ingress=false`, `TF_VAR_enable_cloudflare_tunnel=true`, `TF_VAR_cloudflare_tunnel_expose_argocd=true`로 설정하면 ALB 비용 없이 `https://argocd.<domain_name>`으로 Argo CD와 Authentik OIDC 로그인을 사용할 수 있습니다.
-- **추가 서비스 노출**: `TF_VAR_cloudflare_tunnel_ingress_rules`에 호스트명과 클러스터 내부 Service URL 목록을 넣으면 Tunnel 라우팅과 Cloudflare Proxied CNAME이 자동으로 생성됩니다.
+1. **Terraform (`cloudflare_tunnel` 모듈)**: Cloudflare Zero Trust에 Remotely-managed Tunnel(`WINC-eks`)을 생성하고, 기본(`TF_VAR_cloudflare_tunnel_wildcard_ingress=true`)으로 `*.<domain_name>` 트래픽을 클러스터 내부 Traefik(`ClusterIP`)으로 전달하도록 구성합니다. 또한 `cloudflared` 토큰 Secret과 `traefik/cloudflare-tunnel-endpoint` ConfigMap(`tunnel-cname`)을 주입합니다.
+2. **Argo CD App-of-Apps**: [k8s/infra/apps/cloudflared.yaml](k8s/infra/apps/cloudflared.yaml), [k8s/infra/apps/traefik.yaml](k8s/infra/apps/traefik.yaml), [k8s/infra/apps/external-dns.yaml](k8s/infra/apps/external-dns.yaml)을 자동 배포합니다.
+3. **자동 DNS 및 라우팅 흐름**: 앱에서 `ingressClassName: traefik` + `external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"` 어노테이션으로 `Ingress`를 만들면, Traefik이 `Ingress.status`에 Tunnel CNAME을 채우고 ExternalDNS가 Cloudflare에 Proxied CNAME을 자동 생성·삭제합니다. (Terraform 재실행 불필요)
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: my-app
+  namespace: default
+  annotations:
+    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: my-app
+                port:
+                  number: 80
+```
+
+- **Argo CD를 Tunnel로 노출**: `TF_VAR_argocd_public_ingress=false`, `TF_VAR_enable_cloudflare_tunnel=true`, `TF_VAR_cloudflare_tunnel_expose_argocd=true`로 설정하면 Argo CD도 동일한 `traefik` Ingress + ExternalDNS 경로로 노출됩니다.
+- **필요한 앱만 선택적 AWS ALB 사용**: `TF_VAR_enable_shared_alb_ingress_class=true`를 켜 두면 공용 `IngressClass`(`eks-auto-alb`, 공유 그룹 `winc-shared`)가 등록됩니다. 참조하는 `Ingress`가 없으면 AWS ALB는 생성되지 않으며(비용 0원), 대용량 업로드나 직접 gRPC가 필요한 앱의 `Ingress`에서만 `ingressClassName: eks-auto-alb`(프록시 어노테이션 제거)로 지정하면 그 시점에만 공유 ALB 1대가 생성됩니다.
 
 ```sh
+export TF_VAR_enable_external_dns=true
 export TF_VAR_enable_cloudflare_tunnel=true
 export TF_VAR_cloudflare_tunnel_expose_argocd=true
-export TF_VAR_cloudflare_tunnel_ingress_rules='[{"hostname":"app.example.com","service":"http://my-app.default.svc.cluster.local:80"}]'
+export TF_VAR_enable_shared_alb_ingress_class=true
 ```
 
 *(참고: `TF_VAR_cloudflare_api_token`에 `Zone:Read`, `Zone:DNS:Edit`, `Account:Cloudflare One Connector: cloudflared:Edit` 권한이 필요합니다.)*
 
 ### Argo CD로 인프라 매니페스트 동기화 (App-of-Apps)
 
-`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `external-dns`, `cloudflared`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
+`TF_VAR_enable_argocd=true`로 Argo CD를 설치하면 공식 `argocd-apps` Helm 차트를 통해 루트 `Application`(`winc-infra`)이 자동으로 등록됩니다. 이후 Argo CD가 저장소의 [k8s/infra/apps](k8s/infra/apps) 아래 인프라 애플리케이션(`external-secrets`, `external-dns`, `cloudflared`, `traefik`, `ghcr-pull-secret`, `karpenter-nodepools`)을 자동으로 동기화합니다.
 
 ```sh
 aws eks update-kubeconfig --name WINC-eks --region ap-northeast-2 --profile h-app --alias winc-h-app
@@ -226,8 +254,10 @@ tolerations:
 | `TF_VAR_enable_external_dns` | EKS에 ExternalDNS Cloudflare 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
 | `TF_VAR_external_dns_secret_revision` | ExternalDNS Cloudflare 시크릿 교체 시 올리는 쓰기 전용 리비전 | `1` | 아니요 | 양의 정수 |
 | `TF_VAR_enable_cloudflare_tunnel` | Cloudflare Tunnel·DNS·토큰 시크릿 구성 여부 | `false` | 아니요 | `true` / `false` |
+| `TF_VAR_cloudflare_tunnel_wildcard_ingress` | `*.<domain_name>` 와일드카드 트래픽을 내부 Traefik으로 전달할지 여부 | `true` | 아니요 | `true` / `false` |
 | `TF_VAR_cloudflare_tunnel_expose_argocd` | Argo CD를 ALB 대신 Cloudflare Tunnel로 노출할지 여부 | `false` | 아니요 | `argocd_public_ingress`와 상호 배타 |
-| `TF_VAR_cloudflare_tunnel_ingress_rules` | Cloudflare Tunnel에 추가할 호스트명-서비스 라우팅 규칙 | `[]` | 아니요 | JSON 객체 배열 |
+| `TF_VAR_cloudflare_tunnel_ingress_rules` | Cloudflare Tunnel에 직접 연결할 호스트명-서비스 라우팅 규칙 | `[]` | 아니요 | JSON 객체 배열 |
+| `TF_VAR_enable_shared_alb_ingress_class` | 선택적 공유 AWS ALB용 공용 `IngressClass`(`eks-auto-alb`) 등록 여부 | `false` | 아니요 | Ingress 0개 시 ALB 미생성 |
 | `TF_VAR_ghcr_github_app_id` | GHCR Pull용 GitHub App ID | | GHCR 자동 구성 시 | 숫자 형식 |
 | `TF_VAR_ghcr_github_app_install_id` | GHCR Pull용 GitHub App Installation ID | | GHCR 자동 구성 시 | 숫자 형식 |
 | `TF_VAR_ghcr_github_app_private_key_path` | GHCR Pull용 GitHub App Private Key(`.pem`) 파일 경로 | | GHCR 자동 구성 시 | `~/` 경로 지원 |

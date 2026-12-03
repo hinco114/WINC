@@ -1,0 +1,73 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    targetRevision: 43.0.0
+    helm:
+      releaseName: traefik
+      valuesObject:
+        deployment:
+          replicas: 2
+        podDisruptionBudget:
+          enabled: true
+          minAvailable: 1
+        ingressClass:
+          enabled: true
+          isDefaultClass: true
+        service:
+          spec:
+            type: ClusterIP
+        ports:
+          web:
+            asDefault: true
+            forwardedHeaders:
+              trustedIPs:
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+          websecure:
+            enabled: false
+        providers:
+          kubernetesCRD:
+            enabled: true
+          kubernetesIngress:
+            enabled: true
+            publishedService:
+              enabled: false
+            ingressEndpoint:
+              hostname: "$(CLOUDFLARE_TUNNEL_CNAME)"
+        env:
+          - name: CLOUDFLARE_TUNNEL_CNAME
+            valueFrom:
+              configMapKeyRef:
+                name: cloudflare-tunnel-endpoint
+                key: tunnel-cname
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true

@@ -124,8 +124,15 @@ variable "enable_cloudflare_tunnel" {
   nullable    = false
 }
 
+variable "cloudflare_tunnel_wildcard_ingress" {
+  description = "와일드카드(*.domain_name) 트래픽을 클러스터 내부 Traefik(ClusterIP)으로 전달하고, traefik 네임스페이스에 Tunnel CNAME ConfigMap을 생성할지 여부입니다."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "cloudflare_tunnel_expose_argocd" {
-  description = "Cloudflare Tunnel을 통해 argocd.<domain_name>을 노출할지 여부입니다. argocd_public_ingress(ALB)와 동시에 켤 수 없습니다."
+  description = "Cloudflare Tunnel을 통해 argocd.<domain_name>을 노출할지 여부입니다. cloudflare_tunnel_wildcard_ingress=true이면 Traefik Ingress + ExternalDNS로 노출하고, false이면 Tunnel이 argocd-server로 직접 연결합니다."
   type        = bool
   default     = false
   nullable    = false
@@ -137,7 +144,7 @@ variable "cloudflare_tunnel_expose_argocd" {
 }
 
 variable "cloudflare_tunnel_ingress_rules" {
-  description = "Cloudflare Tunnel에 추가로 등록할 호스트명-서비스 라우팅 규칙 목록입니다."
+  description = "Cloudflare Tunnel에 직접 연결할 호스트명-서비스 라우팅 규칙 목록입니다. 와일드카드+Traefik 방식을 쓸 때는 비워 두고 Kubernetes Ingress로 관리하세요."
   type = list(object({
     hostname      = string
     service       = string
@@ -146,6 +153,13 @@ variable "cloudflare_tunnel_ingress_rules" {
   }))
   default  = []
   nullable = false
+}
+
+variable "enable_shared_alb_ingress_class" {
+  description = "필요한 Ingress만 선택적으로 공유 AWS ALB를 사용할 수 있도록 공용 IngressClass(eks-auto-alb)와 IngressClassParams를 등록할지 여부입니다. 참조하는 Ingress가 없으면 AWS ALB는 생성되지 않습니다."
+  type        = bool
+  default     = false
+  nullable    = false
 }
 
 variable "enable_argocd" {

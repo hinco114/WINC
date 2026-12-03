@@ -28,13 +28,34 @@ variable "bootstrap_root_app" {
 }
 
 variable "public_ingress" {
-  description = "Argo CD ALB에 사용할 공개 호스트 이름, 발급된 ACM 인증서, VPC 퍼블릭 서브넷입니다."
+  description = "Argo CD ALB에 사용할 공개 호스트 이름과 IngressClass 설정입니다."
   type = object({
-    hostname        = string
-    certificate_arn = string
-    subnet_ids      = list(string)
+    hostname             = string
+    ingress_class_name   = optional(string, "eks-auto-alb")
+    create_ingress_class = optional(bool, false)
+    certificate_arn      = optional(string)
+    subnet_ids           = optional(list(string), [])
   })
   default = null
+
+  validation {
+    condition     = var.public_ingress == null || !var.public_ingress.create_ingress_class || (var.public_ingress.certificate_arn != null && length(var.public_ingress.subnet_ids) > 0)
+    error_message = "public_ingress.create_ingress_class가 true이면 certificate_arn과 subnet_ids를 함께 지정해야 합니다."
+  }
+}
+
+variable "tunnel_ingress" {
+  description = "Cloudflare Tunnel + 내부 Ingress Controller(Traefik) + ExternalDNS 경로로 Argo CD를 공개할 때 사용하는 Ingress 설정입니다."
+  type = object({
+    hostname           = string
+    ingress_class_name = optional(string, "traefik")
+  })
+  default = null
+
+  validation {
+    condition     = !(var.tunnel_ingress != null && var.public_ingress != null)
+    error_message = "tunnel_ingress와 public_ingress는 동시에 지정할 수 없습니다."
+  }
 }
 
 variable "external_hostname" {

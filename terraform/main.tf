@@ -73,6 +73,19 @@ module "eks-cluster" {
   endpoint_public_access_cidrs = [local.my_ip_cidr]
 }
 
+module "shared_alb" {
+  count  = local.shared_alb_enabled ? 1 : 0
+  source = "../terraform-modules/eks-plugins/shared-alb"
+
+  providers = {
+    kubernetes = kubernetes.eks
+  }
+
+  group_name      = "${lower(var.tag_prefix)}-shared"
+  certificate_arn = data.aws_acm_certificate.alb[0].arn
+  subnet_ids      = module.vpc.public_subnets
+}
+
 module "argocd" {
   count  = var.enable_argocd ? 1 : 0
   source = "../terraform-modules/eks-plugins/argocd"
@@ -84,11 +97,13 @@ module "argocd" {
 
   values_path = "${path.module}/configs/argocd-values.yaml"
   public_ingress = var.argocd_public_ingress ? {
-    hostname        = local.argocd_hostname
-    certificate_arn = data.aws_acm_certificate.argocd[0].arn
-    subnet_ids      = module.vpc.public_subnets
+    hostname           = local.argocd_hostname
+    ingress_class_name = module.shared_alb[0].ingress_class_name
   } : null
-  external_hostname = !var.argocd_public_ingress && var.enable_cloudflare_tunnel && var.cloudflare_tunnel_expose_argocd ? local.argocd_hostname : null
+  tunnel_ingress = local.argocd_via_traefik ? {
+    hostname = local.argocd_hostname
+  } : null
+  external_hostname = local.argocd_via_direct_tunnel ? local.argocd_hostname : null
 
   oidc               = var.argocd_oidc
   oidc_client_secret = var.argocd_oidc_client_secret
@@ -101,7 +116,10 @@ module "argocd" {
 }
 
 locals {
-  argocd_hostname = coalesce(var.argocd_hostname, "argocd.${var.domain_name}")
+  argocd_hostname          = coalesce(var.argocd_hostname, "argocd.${var.domain_name}")
+  shared_alb_enabled       = var.enable_shared_alb_ingress_class || (var.enable_argocd && var.argocd_public_ingress)
+  argocd_via_traefik       = !var.argocd_public_ingress && var.enable_cloudflare_tunnel && var.cloudflare_tunnel_expose_argocd && var.cloudflare_tunnel_wildcard_ingress
+  argocd_via_direct_tunnel = !var.argocd_public_ingress && var.enable_cloudflare_tunnel && var.cloudflare_tunnel_expose_argocd && !var.cloudflare_tunnel_wildcard_ingress
 
   ghcr_pull_secret_enabled = (
     try(trimspace(var.ghcr_github_app_id), "") != "" &&
@@ -110,7 +128,7 @@ locals {
   )
 
   cloudflare_tunnel_ingress_rules = concat(
-    var.cloudflare_tunnel_expose_argocd ? [{
+    local.argocd_via_direct_tunnel ? [{
       hostname      = local.argocd_hostname
       service       = "https://argocd-server.argocd.svc.cluster.local:443"
       no_tls_verify = true
@@ -158,9 +176,11 @@ module "cloudflare_tunnel" {
     kubernetes = kubernetes.eks
   }
 
-  cloudflare_zone_id = var.cloudflare_zone_id
-  tunnel_name        = "${var.tag_prefix}-eks"
-  ingress_rules      = local.cloudflare_tunnel_ingress_rules
+  cloudflare_zone_id                = var.cloudflare_zone_id
+  tunnel_name                       = "${var.tag_prefix}-eks"
+  ingress_rules                     = local.cloudflare_tunnel_ingress_rules
+  wildcard_domain                   = var.cloudflare_tunnel_wildcard_ingress ? var.domain_name : null
+  create_traefik_endpoint_configmap = var.cloudflare_tunnel_wildcard_ingress
 }
 
 module "acm" {

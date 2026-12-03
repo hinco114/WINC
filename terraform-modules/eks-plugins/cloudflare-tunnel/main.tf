@@ -15,8 +15,10 @@ data "cloudflare_zone" "this" {
 }
 
 locals {
-  account_id = data.cloudflare_zone.this.account.id
-  hostnames  = toset(distinct([for r in var.ingress_rules : r.hostname]))
+  account_id        = data.cloudflare_zone.this.account.id
+  tunnel_cname      = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  hostnames         = toset(distinct([for r in var.ingress_rules : r.hostname]))
+  wildcard_hostname = var.wildcard_domain != null && trimspace(var.wildcard_domain) != "" ? "*.${trimspace(var.wildcard_domain)}" : null
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
@@ -42,6 +44,12 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
           rule.no_tls_verify ? { origin_request = { no_tls_verify = true } } : {},
         )
       ],
+      local.wildcard_hostname != null ? [
+        {
+          hostname = local.wildcard_hostname
+          service  = var.wildcard_service
+        }
+      ] : [],
       [
         {
           service = "http_status:404"
@@ -57,7 +65,7 @@ resource "cloudflare_dns_record" "tunnel" {
   zone_id = var.cloudflare_zone_id
   name    = each.key
   type    = "CNAME"
-  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  content = local.tunnel_cname
   proxied = true
   ttl     = 1
   comment = "Cloudflare Tunnel (${var.tunnel_name})"
@@ -86,5 +94,29 @@ resource "kubernetes_secret_v1" "tunnel_token" {
   type = "Opaque"
   data = {
     token = data.cloudflare_zero_trust_tunnel_cloudflared_token.this.token
+  }
+}
+
+resource "kubernetes_namespace_v1" "traefik" {
+  count = var.create_traefik_endpoint_configmap ? 1 : 0
+
+  metadata {
+    name = "traefik"
+  }
+}
+
+resource "kubernetes_config_map_v1" "traefik_tunnel_endpoint" {
+  count = var.create_traefik_endpoint_configmap ? 1 : 0
+
+  metadata {
+    name      = "cloudflare-tunnel-endpoint"
+    namespace = kubernetes_namespace_v1.traefik[0].metadata[0].name
+    labels = {
+      "app.kubernetes.io/part-of" = "traefik"
+    }
+  }
+
+  data = {
+    "tunnel-cname" = local.tunnel_cname
   }
 }

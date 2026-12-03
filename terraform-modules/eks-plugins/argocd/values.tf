@@ -1,11 +1,19 @@
 locals {
-  ingress_class_name = "argocd-alb"
-  ingress_enabled    = var.public_ingress != null
-  argocd_url         = local.ingress_enabled ? "https://${var.public_ingress.hostname}" : (var.external_hostname != null ? "https://${var.external_hostname}" : "https://localhost:8080")
-  oidc_enabled       = var.oidc != null
-  disable_admin      = try(var.oidc.disable_local_admin, false)
+  alb_ingress_enabled    = var.public_ingress != null
+  tunnel_ingress_enabled = var.tunnel_ingress != null
+  ingress_enabled        = local.alb_ingress_enabled || local.tunnel_ingress_enabled
 
-  ingress_class_objects = local.ingress_enabled ? [
+  ingress_hostname   = local.alb_ingress_enabled ? var.public_ingress.hostname : (local.tunnel_ingress_enabled ? var.tunnel_ingress.hostname : "")
+  ingress_class_name = local.alb_ingress_enabled ? var.public_ingress.ingress_class_name : (local.tunnel_ingress_enabled ? var.tunnel_ingress.ingress_class_name : "")
+  ingress_annotations = local.tunnel_ingress_enabled ? {
+    "external-dns.alpha.kubernetes.io/cloudflare-proxied" = "true"
+  } : {}
+
+  argocd_url    = local.ingress_enabled ? "https://${local.ingress_hostname}" : (var.external_hostname != null ? "https://${var.external_hostname}" : "https://localhost:8080")
+  oidc_enabled  = var.oidc != null
+  disable_admin = try(var.oidc.disable_local_admin, false)
+
+  ingress_class_objects = local.alb_ingress_enabled && var.public_ingress.create_ingress_class ? [
     yamlencode({
       apiVersion = "eks.amazonaws.com/v1"
       kind       = "IngressClassParams"
@@ -67,8 +75,9 @@ locals {
     server = {
       ingress = {
         enabled          = local.ingress_enabled
-        ingressClassName = local.ingress_enabled ? local.ingress_class_name : ""
-        hostname         = local.ingress_enabled ? var.public_ingress.hostname : ""
+        ingressClassName = local.ingress_class_name
+        hostname         = local.ingress_hostname
+        annotations      = local.ingress_annotations
       }
     }
     extraObjects = local.ingress_class_objects

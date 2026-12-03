@@ -16,7 +16,7 @@ variable "tunnel_name" {
 }
 
 variable "ingress_rules" {
-  description = "Cloudflare Tunnel로 노출할 호스트명과 클러스터 내부 서비스 매핑 목록입니다."
+  description = "Cloudflare Tunnel에 직접 연결할 호스트명과 클러스터 내부 서비스 매핑 목록입니다. 지정한 호스트명은 Terraform이 DNS CNAME도 함께 관리합니다."
   type = list(object({
     hostname      = string
     service       = string
@@ -25,4 +25,24 @@ variable "ingress_rules" {
   }))
   default  = []
   nullable = false
+}
+
+variable "wildcard_domain" {
+  description = "와일드카드(*.domain) 트래픽을 클러스터 내부 Ingress Controller(Traefik 등)로 전달할 기본 도메인입니다. 설정 시 개별 호스트 DNS는 ExternalDNS가 관리합니다."
+  type        = string
+  default     = null
+}
+
+variable "wildcard_service" {
+  description = "와일드카드(*.domain) 트래픽을 전달할 클러스터 내부 ClusterIP 서비스 URL입니다."
+  type        = string
+  default     = "http://traefik.traefik.svc.cluster.local:80"
+  nullable    = false
+}
+
+variable "create_traefik_endpoint_configmap" {
+  description = "Traefik이 Ingress status에 Tunnel CNAME을 자동 기록할 수 있도록 traefik 네임스페이스에 cloudflare-tunnel-endpoint ConfigMap을 생성할지 여부입니다."
+  type        = bool
+  default     = true
+  nullable    = false
 }
